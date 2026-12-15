@@ -102,8 +102,19 @@ export function setConnection(c: Connection | null) {
  */
 async function netFetch(url: string, init: RequestInit): Promise<Response> {
   if (isNativeMobile) {
-    const { fetch: nativeFetch } = await import("@tauri-apps/plugin-http");
-    return nativeFetch(url, init);
+    try {
+      const { fetch: nativeFetch } = await import("@tauri-apps/plugin-http");
+      return await nativeFetch(url, init);
+    } catch (nativeErr) {
+      // Repli sur fetch() de la WebView (réseau Chromium/Android, autorisé par usesCleartextTraffic + CORS).
+      try {
+        return await fetch(url, init);
+      } catch (webErr) {
+        const n = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
+        const w = webErr instanceof Error ? webErr.message : String(webErr);
+        throw new Error(`${n} | WebView: ${w}`);
+      }
+    }
   }
   return fetch(url, init);
 }
@@ -256,8 +267,21 @@ const socket = (() => {
       setState("online");
     };
 
+    const openWebSocket = () => {
+      const sock = new WebSocket(url);
+      ws = sock;
+      close = () => sock.close();
+      sock.onopen = opened;
+      sock.onmessage = (m) => deliver(String(m.data));
+      sock.onclose = () => {
+        if (ws !== sock) return;
+        ws = null;
+        scheduleRetry(gen);
+      };
+    };
+
     if (isNativeMobile) {
-      // WebSocket natif (Rust) : mêmes raisons que netFetch.
+      // WebSocket natif (Rust), avec repli sur le WebSocket de la WebView si le socket natif échoue.
       import("@tauri-apps/plugin-websocket")
         .then(async ({ default: NativeWS }) => {
           const sock = await NativeWS.connect(url);
@@ -271,20 +295,14 @@ const socket = (() => {
           });
           opened();
         })
-        .catch(() => scheduleRetry(gen));
+        .catch(() => {
+          if (gen !== generation) return;
+          openWebSocket();
+        });
       return;
     }
 
-    const sock = new WebSocket(url);
-    ws = sock;
-    close = () => sock.close();
-    sock.onopen = opened;
-    sock.onmessage = (m) => deliver(String(m.data));
-    sock.onclose = () => {
-      if (ws !== sock) return;
-      ws = null;
-      scheduleRetry(gen);
-    };
+    openWebSocket();
   };
 
   // Chien de garde : le PC envoie un battement toutes les 20 s ; sans nouvelles depuis 60 s, on reconnecte.
