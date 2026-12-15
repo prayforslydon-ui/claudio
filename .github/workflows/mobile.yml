@@ -1,0 +1,165 @@
+# Compile les apps Claudio pour téléphone, sur les machines gratuites de GitHub.
+# Lancement manuel : onglet « Actions » → « Apps mobiles » → « Run workflow ».
+# Pour une version publique, utilise plutôt « Publier une version » (tag vX.Y.Z).
+# Résultat : en bas de la page de l'exécution, section « Artifacts » :
+#   - Claudio-Android : APK à installer directement sur le téléphone ;
+#   - Claudio-iOS     : .ipa non signé, à installer avec Sideloadly (identifiant Apple).
+name: Apps mobiles
+
+on:
+  workflow_dispatch:
+  # Appelé aussi par « Publier une version » (release.yml).
+  workflow_call:
+
+jobs:
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: NDK Android
+        run: |
+          sdkmanager --install "ndk;27.0.12077973" "build-tools;34.0.0" "platforms;android-34"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+
+      - name: Dépendances
+        run: |
+          npm install
+          npm --prefix mobile install
+
+      - name: Projet Android
+        working-directory: mobile
+        run: |
+          npx tauri android init --ci
+          # Icônes Claudio (toutes les tailles Android).
+          npx tauri icon ../app-icon.png
+          # Le téléphone parle au PC en HTTP sur le Wi-Fi local : on autorise le trafic non chiffré.
+          sed -i 's/manifestPlaceholders\["usesCleartextTraffic"\] = "false"/manifestPlaceholders["usesCleartextTraffic"] = "true"/' src-tauri/gen/android/app/build.gradle.kts
+          grep -n usesCleartextTraffic src-tauri/gen/android/app/build.gradle.kts || true
+
+      - name: Compilation
+        working-directory: mobile
+        run: npx tauri android build --apk --target aarch64 armv7 x86_64 --ci
+
+      - name: Signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -e
+          APK=$(find mobile/src-tauri/gen/android -name "*-unsigned.apk" -path "*release*" | head -n 1)
+          echo "APK non signé : $APK"
+          BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+          else
+            # Sans clé enregistrée dans les secrets du dépôt, on en crée une pour cette compilation :
+            # pour installer une nouvelle version par-dessus, il faudra alors désinstaller l'ancienne.
+            echo "::warning::Aucune clé ANDROID_KEYSTORE_BASE64 : clé temporaire (voir README)."
+            KEYSTORE_PASSWORD=claudio-temp
+            KEY_ALIAS=claudio
+            keytool -genkeypair -v -keystore release.jks -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=Claudio"
+          fi
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEYSTORE_PASSWORD" --out Claudio.apk aligned.apk
+          "$BT/apksigner" verify Claudio.apk
+          rm -f release.jks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claudio-Android
+          path: Claudio.apk
+
+  ios:
+    name: iPhone (IPA non signé)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # Valeur factice : aucune signature n'est faite ici (Sideloadly signe avec ton identifiant Apple).
+      APPLE_DEVELOPMENT_TEAM: "0000000000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+
+      - name: Dépendances
+        run: |
+          npm install
+          npm --prefix mobile install
+
+      - name: Projet iOS
+        working-directory: mobile
+        run: |
+          npx tauri ios init --ci
+          npx tauri icon ../app-icon.png
+
+      - name: Compilation sans signature
+        working-directory: mobile
+        run: |
+          set +e
+          # Méthode 1 : option officielle (CLI Tauri récente).
+          npx tauri ios build --ci --no-sign
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then
+            echo "::notice::--no-sign indisponible ou export refusé : méthode de secours."
+            # Méthode 2 : signature désactivée dans le projet Xcode, puis on récupère l'app compilée.
+            PBX=$(find src-tauri/gen/apple -name project.pbxproj | head -n 1)
+            sed -i '' 's/CODE_SIGN_IDENTITY = "[^"]*";/CODE_SIGN_IDENTITY = "";/g; s/DEVELOPMENT_TEAM = [^;]*;/DEVELOPMENT_TEAM = "";/g; s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' "$PBX"
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO npx tauri ios build --ci
+          fi
+          exit 0
+
+      - name: Paquet .ipa
+        run: |
+          set -e
+          IPA=$(find mobile/src-tauri/gen/apple -name "*.ipa" | head -n 1)
+          if [ -n "$IPA" ]; then
+            cp "$IPA" Claudio-iOS-non-signe.ipa
+          else
+            APP=$(find mobile/src-tauri/gen/apple -path "*.xcarchive/Products/Applications/*.app" -maxdepth 8 | head -n 1)
+            [ -z "$APP" ] && APP=$(find mobile/src-tauri/gen/apple ~/Library/Developer/Xcode/DerivedData -path "*iphoneos/*.app" -type d 2>/dev/null | head -n 1)
+            if [ -z "$APP" ]; then echo "::error::Aucune app iOS compilée trouvée."; exit 1; fi
+            echo "App : $APP"
+            mkdir -p Payload
+            cp -R "$APP" Payload/
+            zip -qry Claudio-iOS-non-signe.ipa Payload
+          fi
+          ls -la Claudio-iOS-non-signe.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claudio-iOS
+          path: Claudio-iOS-non-signe.ipa

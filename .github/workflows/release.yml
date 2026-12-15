@@ -1,0 +1,102 @@
+# Publie une version complète de Claudio : Windows (.exe), Android (.apk) et iPhone (.ipa non signé).
+#
+# Pour publier la version 0.2.0 :
+#   git tag v0.2.0
+#   git push origin v0.2.0
+# GitHub compile tout (30 à 40 minutes) et crée un BROUILLON de version dans « Releases ».
+# Relis-le, puis clique sur « Publish release » pour le rendre public.
+name: Publier une version
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows (ClaudioSetup.exe)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            installer/src-tauri
+
+      - name: Numéro de version depuis le tag
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          foreach ($f in "src-tauri/tauri.conf.json", "installer/src-tauri/tauri.conf.json") {
+            $j = Get-Content $f -Raw | ConvertFrom-Json
+            $j.version = $v
+            $j | ConvertTo-Json -Depth 32 | Set-Content $f -Encoding utf8NoBOM
+          }
+          Write-Host "Version $v"
+
+      - name: Claudio (installeur NSIS)
+        run: |
+          npm install
+          npm run tauri build
+
+      - name: Installateur animé
+        shell: pwsh
+        run: |
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          New-Item -ItemType Directory -Force "installer/src-tauri/payload" | Out-Null
+          Copy-Item $nsis.FullName "installer/src-tauri/payload/claudio-app-setup.exe" -Force
+          Push-Location installer
+          npm install
+          npm run tauri build -- --no-bundle
+          Pop-Location
+          Copy-Item "installer/src-tauri/target/release/ClaudioSetup.exe" "ClaudioSetup.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claudio-Windows
+          path: ClaudioSetup.exe
+
+  mobile:
+    uses: ./.github/workflows/mobile.yml
+    secrets: inherit
+
+  publier:
+    name: Brouillon de version
+    needs: [windows, mobile]
+    # Publie même si l'app iPhone échoue (elle est expérimentale), tant que Windows a réussi.
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: sortie
+          merge-multiple: true
+
+      - run: ls -la sortie
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: sortie/*
+          body: |
+            ## Télécharger
+            - **Windows :** `ClaudioSetup.exe`. Il installe Claudio, Claude Code et Antigravity CLI, sans droits administrateur.
+              Windows peut afficher « Windows a protégé votre ordinateur » (application non signée) : **Informations complémentaires → Exécuter quand même**.
+            - **Android :** `Claudio.apk`, à ouvrir sur le téléphone (autoriser l'installation depuis cette source).
+            - **iPhone :** `Claudio-iOS-non-signe.ipa`, à installer avec Sideloadly et ton identifiant Apple.
+            - Sans rien installer : sur le PC, Paramètres → Téléphone, puis scanne le QR code avec l'appareil photo.
+
+            Claudio est un projet indépendant et open source (licence MIT), non affilié à Anthropic ni à Google.
+            Outil d'aide à la révision : il ne remplace ni un cours ni un avis médical.

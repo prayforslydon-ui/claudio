@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { animate, motion } from "motion/react";
+import { BookOpen, Brain, ClipboardList, Flame, Layers3, PiggyBank, Play, Target, TrendingUp, Wallet } from "lucide-react";
+import { api, errorMessage } from "../lib/api";
+import type { Dashboard, Settings } from "../lib/types";
+import { formatMoney, formatTokens } from "../lib/format";
+
+function CountUp({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const ctl = animate(0, value, { duration: 1.1, ease: [0.22, 1, 0.36, 1], onUpdate: setV });
+    return () => ctl.stop();
+  }, [value]);
+  return (
+    <>
+      {v.toLocaleString("fr-FR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
+      {suffix}
+    </>
+  );
+}
+
+function Tile({ icon: Icon, label, value, sub, color, delay, decimals, suffix }: { icon: typeof Flame; label: string; value: number; sub?: string; color: string; delay: number; decimals?: number; suffix?: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ delay, type: "spring", stiffness: 220, damping: 22 }}
+      whileHover={{ y: -3 }}
+      className="glass relative overflow-hidden rounded-3xl p-5"
+    >
+      <span className="absolute -right-6 -top-6 h-24 w-24 rounded-full opacity-20 blur-2xl" style={{ background: color }} />
+      <div className="flex items-center gap-2 text-xs font-medium text-ink-400">
+        <Icon size={15} style={{ color }} /> {label}
+      </div>
+      <div className="mt-3 text-3xl font-semibold tracking-tight text-ink-100">
+        <CountUp value={value} decimals={decimals} suffix={suffix} />
+      </div>
+      {sub && <div className="mt-1 text-xs text-ink-500">{sub}</div>}
+    </motion.div>
+  );
+}
+
+export function DashboardView({ settings, onReview, onToast }: { settings: Settings | null; onReview: () => void; onToast: (m: string) => void }) {
+  const [d, setD] = useState<Dashboard | null>(null);
+
+  useEffect(() => {
+    api.dashboard().then(setD).catch((e) => onToast(errorMessage(e)));
+  }, [onToast]);
+
+  if (!d) {
+    return (
+      <div className="grid flex-1 grid-cols-4 gap-4 p-8">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="skeleton h-32 rounded-3xl" />
+        ))}
+      </div>
+    );
+  }
+
+  const DAY = 86_400_000;
+  const today = Date.now() - (Date.now() % DAY);
+  const days = Array.from({ length: 30 }, (_, i) => today - (29 - i) * DAY);
+  const byDay = new Map(d.reviews_by_day);
+  const maxDay = Math.max(1, ...days.map((x) => byDay.get(x) ?? 0));
+  const u = d.usage;
+  const saved = u.saved_cache_tokens + u.saved_rtk_tokens + u.saved_fts_tokens + u.saved_compact_tokens;
+
+  return (
+    <div className="min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-6xl px-8 py-8">
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-7 flex items-end gap-4">
+          <div className="flex-1">
+            <h1 className="font-serif text-3xl">Tableau de bord</h1>
+            <p className="mt-1 text-sm text-ink-400">
+              {d.cards_due > 0 ? `${d.cards_due} carte${d.cards_due > 1 ? "s" : ""} t'attendent aujourd'hui.` : "Tu es à jour dans tes révisions. 🎉"}
+            </p>
+          </div>
+          {d.cards_due > 0 && (
+            <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={onReview} className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-claude to-fusion px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
+              <Play size={15} fill="currentColor" /> Réviser maintenant
+            </motion.button>
+          )}
+        </motion.div>
+
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Tile icon={Layers3} label="À réviser aujourd'hui" value={d.cards_due} sub={`${d.cards_new} nouvelles en attente`} color="var(--color-claude)" delay={0} />
+          <Tile icon={Flame} label="Série en cours" value={d.streak_days} suffix=" j" sub={`${d.reviews_today} révisions aujourd'hui`} color="#fb923c" delay={0.05} />
+          <Tile icon={Target} label="Rétention (30 j)" value={(d.retention_30d ?? 0) * 100} suffix=" %" sub="cartes en révision réussies" color="var(--color-saver)" delay={0.1} />
+          <Tile icon={ClipboardList} label="Réussite aux QCM" value={(d.quiz_avg ?? 0) * 100} suffix=" %" sub={`${d.quiz_answers} réponses · ${d.missed} à revoir`} color="var(--color-gemini)" delay={0.15} />
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="glass rounded-3xl p-5 lg:col-span-2">
+            <div className="mb-4 flex items-center gap-2 text-xs font-medium text-ink-400">
+              <TrendingUp size={15} className="text-fusion" /> Révisions sur 30 jours
+            </div>
+            <div className="flex h-36 items-end gap-1">
+              {days.map((day, i) => {
+                const n = byDay.get(day) ?? 0;
+                return (
+                  <div key={day} className="group relative flex h-full flex-1 items-end">
+                    <motion.div
+                      initial={{ height: 0 }}
+                      animate={{ height: `${Math.max(n ? 6 : 2, (n / maxDay) * 100)}%` }}
+                      transition={{ delay: 0.25 + i * 0.015, type: "spring", stiffness: 140, damping: 18 }}
+                      className={`w-full rounded-t-md ${n ? "bg-gradient-to-t from-claude/70 to-fusion" : "bg-ink-800"}`}
+                    />
+                    <span className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-ink-700 px-1.5 py-0.5 text-[10px] opacity-0 group-hover:opacity-100">
+                      {new Date(day).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} · {n}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="glass rounded-3xl p-5">
+            <div className="mb-4 flex items-center gap-2 text-xs font-medium text-ink-400">
+              <Wallet size={15} className="text-saver" /> Consommation IA (total)
+            </div>
+            <div className="text-3xl font-semibold">{formatMoney(u.cost_usd, settings)}</div>
+            <div className="mt-1 text-xs text-ink-500">
+              {formatTokens(u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens)} tokens · {u.calls} appels
+            </div>
+            {(settings?.claude_backend === "cli" || settings?.gemini_backend === "cli") && (
+              <div className="mt-2 rounded-lg bg-white/5 px-2 py-1 text-[11px] text-ink-400">Les appels via abonnement ne sont pas facturés à l'usage.</div>
+            )}
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-saver/10 px-3 py-2 text-sm text-saver">
+              <PiggyBank size={16} /> {formatTokens(saved)} tokens économisés · {formatMoney(u.saved_cache_usd + u.saved_other_usd, settings)}
+            </div>
+          </motion.div>
+        </div>
+
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="glass mt-4 rounded-3xl p-5">
+          <div className="mb-4 flex items-center gap-2 text-xs font-medium text-ink-400">
+            <Brain size={15} className="text-claude" /> Progression par matière
+            <span className="ml-auto flex gap-3 text-[11px]">
+              <span className="flex items-center gap-1">
+                <BookOpen size={12} /> {d.pdfs} polys
+              </span>
+              <span>{d.notes} fiches</span>
+              <span>{d.cards_total} cartes</span>
+            </span>
+          </div>
+          {d.subjects.length === 0 && <p className="py-6 text-center text-sm text-ink-500">Crée des dossiers dans la Bibliothèque pour suivre ta progression par matière.</p>}
+          <div className="space-y-3">
+            {d.subjects.map((s, i) => {
+              const mastery = s.cards ? s.mastered / s.cards : 0;
+              return (
+                <div key={s.folder_id} className="grid grid-cols-[180px_1fr_auto] items-center gap-4 text-sm">
+                  <span className="truncate text-ink-200">{s.name}</span>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-ink-800">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${mastery * 100}%` }}
+                      transition={{ delay: 0.35 + i * 0.05, duration: 0.9, ease: "easeOut" }}
+                      className="h-full rounded-full bg-gradient-to-r from-gemini via-fusion to-saver"
+                    />
+                  </div>
+                  <span className="w-64 text-right text-[11px] text-ink-500">
+                    {Math.round(mastery * 100)} % maîtrisé · {s.due} à réviser{s.quiz_answers ? ` · QCM ${Math.round((s.quiz_avg ?? 0) * 100)} %` : ""}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}

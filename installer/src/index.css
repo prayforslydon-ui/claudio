@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink-950: #121110;
+  --color-ink-900: #1a1918;
+  --color-ink-800: #262523;
+  --color-ink-700: #35332f;
+  --color-ink-500: #6b675f;
+  --color-ink-400: #8f8a81;
+  --color-ink-300: #b4afa6;
+  --color-ink-100: #ece8e1;
+  --color-claude: #d97757;
+  --color-gemini: #6a9bf4;
+  --color-fusion: #b08cf5;
+  --color-saver: #5fbf8f;
+  --font-sans: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Charter", "Iowan Old Style", "Georgia", serif;
+}
+
+/* Fenêtre transparente : seule la carte arrondie est visible. */
+html, body, #root { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+body { @apply font-sans text-ink-100 antialiased select-none; }
+
+.window {
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--color-claude) 16%, transparent), transparent 55%),
+    radial-gradient(110% 90% at 100% 100%, color-mix(in srgb, var(--color-gemini) 16%, transparent), transparent 55%),
+    color-mix(in srgb, var(--color-ink-950) 94%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+.glass {
+  background: rgb(255 255 255 / 0.035);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(18px);
+}
+
+@keyframes drift { 0%,100% { transform: translate(-6%, -4%) scale(1); } 50% { transform: translate(8%, 6%) scale(1.15); } }
+.orb { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .22; animation: drift 18s ease-in-out infinite; pointer-events: none; }
+
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes spin-angle { to { --angle: 360deg; } }
+.ring-spin {
+  background: conic-gradient(from var(--angle), transparent 0 25%, var(--ring, #d97757) 45%, transparent 65%);
+  animation: spin-angle 2.2s linear infinite;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}

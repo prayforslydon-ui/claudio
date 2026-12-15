@@ -1,0 +1,27 @@
+[package]
+name = "claudio-setup"
+version = "0.1.0"
+description = "Installateur animé de Claudio"
+edition = "2021"
+license = "MIT"
+rust-version = "1.82"
+
+[lib]
+name = "claudio_setup_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "io-util", "fs", "time"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

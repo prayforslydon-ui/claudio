@@ -1,0 +1,447 @@
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { isRemote } from "../../lib/bridge";
+import { Check, ClipboardList, Clock, Download, GraduationCap, Layers3, NotebookPen, Pencil, Play, Plus, RotateCcw, Search, Stethoscope, Trash2, X } from "lucide-react";
+import { api, errorMessage } from "../../lib/api";
+import type { Card, CardFilter, ExerciseSet, Folder, MissedQuestion, Quiz } from "../../lib/types";
+import { ExerciseRunner } from "./ExerciseRunner";
+import { FlashcardDeck, formatInterval } from "./FlashcardDeck";
+import { QuizRunner } from "./QuizRunner";
+
+type Tab = "cards" | "quiz" | "exercises" | "missed";
+type Session =
+  | { type: "cards"; cards: Card[]; title: string }
+  | { type: "quiz"; quiz: Quiz }
+  | { type: "missed"; items: MissedQuestion[] }
+  | { type: "exercises"; set: ExerciseSet };
+
+interface Props {
+  folders: Folder[];
+  openQuiz?: { quiz: Quiz; nonce: number } | null;
+  openExercises?: { set: ExerciseSet; nonce: number } | null;
+  onOpenPage: (pdfId: string, page: number) => void;
+  onToast: (msg: string, kind?: "error" | "info") => void;
+  onDueChanged: () => void;
+}
+
+export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToast, onDueChanged }: Props) {
+  const [tab, setTab] = useState<Tab>("cards");
+  const [cards, setCards] = useState<Card[]>([]);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [missed, setMissed] = useState<MissedQuestion[]>([]);
+  const [exerciseSets, setExerciseSets] = useState<ExerciseSet[]>([]);
+  const [deck, setDeck] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [chrono, setChrono] = useState(false);
+  const [exam, setExam] = useState(false);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ front: "", back: "" });
+  const [adding, setAdding] = useState(false);
+
+  const reload = () => {
+    api.listCards().then(setCards).catch((e) => onToast(errorMessage(e)));
+    api.listQuizzes().then(setQuizzes).catch(() => {});
+    api.missedQuestions().then(setMissed).catch(() => {});
+    api.listExerciseSets().then(setExerciseSets).catch(() => {});
+  };
+  useEffect(reload, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (openQuiz) {
+      setTab("quiz");
+      setSession({ type: "quiz", quiz: openQuiz.quiz });
+    }
+  }, [openQuiz?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (openExercises) {
+      setTab("exercises");
+      setSession({ type: "exercises", set: openExercises.set });
+    }
+  }, [openExercises?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Dossiers « paquets » : chaque dossier compte les cartes de tout son sous-arbre.
+  const subtree = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const f of folders) {
+      const ids = new Set([f.id]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const g of folders) if (g.parent_id && ids.has(g.parent_id) && !ids.has(g.id)) (ids.add(g.id), (grew = true));
+      }
+      m.set(f.id, ids);
+    }
+    return m;
+  }, [folders]);
+
+  const now = Date.now();
+  const inDeck = (c: Card, d: string | null) => d === null || (!!c.folder_id && !!subtree.get(d)?.has(c.folder_id));
+  const counts = (d: string | null) => {
+    const list = cards.filter((c) => inDeck(c, d));
+    return { total: list.length, due: list.filter((c) => c.state !== 0 && c.due <= now).length, fresh: list.filter((c) => c.state === 0).length };
+  };
+  const current = counts(deck);
+  const filter: CardFilter = deck ? { folder_id: deck } : {};
+  const deckName = deck ? folders.find((f) => f.id === deck)?.name ?? "Paquet" : "Toutes les cartes";
+
+  const start = async () => {
+    try {
+      const due = await api.dueCards(filter);
+      if (due.length === 0) return onToast("Rien à réviser pour l'instant dans ce paquet. Reviens plus tard !", "info");
+      setSession({ type: "cards", cards: due, title: deckName });
+    } catch (e) {
+      onToast(errorMessage(e));
+    }
+  };
+
+  const exportAnki = async () => {
+    const path = await saveDialog({ defaultPath: `claudio-${deckName}.csv`, filters: [{ name: "CSV Anki", extensions: ["csv", "txt"] }] });
+    if (!path) return;
+    try {
+      const n = await api.exportAnki(deck ? filter : null, path);
+      onToast(`${n} cartes exportées. Dans Anki : Fichier → Importer.`, "info");
+    } catch (e) {
+      onToast(errorMessage(e));
+    }
+  };
+
+  const shownCards = cards.filter((c) => inDeck(c, deck) && (!query || (c.front + " " + c.back).toLowerCase().includes(query.toLowerCase())));
+
+  if (session) {
+    const exit = () => {
+      setSession(null);
+      reload();
+      onDueChanged();
+    };
+    if (session.type === "exercises") {
+      const ex = session.set;
+      return (
+        <ExerciseRunner
+          key={ex.id}
+          set={ex}
+          onExit={exit}
+          onChanged={reload}
+          onToast={onToast}
+          onOpenPage={ex.pdf_id ? (page) => onOpenPage(ex.pdf_id!, page) : undefined}
+        />
+      );
+    }
+    if (session.type === "cards")
+      return <FlashcardDeck cards={session.cards} title={session.title} onExit={exit} onReviewed={onDueChanged} onOpenPage={onOpenPage} onToast={onToast} />;
+    const record = (quizId: string, index: number, answer: string[], score: number) =>
+      api.recordQuizAnswer(quizId, index, answer, score).catch((e) => onToast(errorMessage(e)));
+    if (session.type === "quiz") {
+      const q = session.quiz;
+      return (
+        <QuizRunner
+          title={q.title}
+          intro={q.data.intro}
+          kind={q.kind}
+          chrono={chrono}
+          exam={exam}
+          items={q.data.questions.map((question, index) => ({ question, index, quizId: q.id }))}
+          onAnswer={record}
+          onExit={exit}
+          onOpenPage={q.pdf_id ? (page) => onOpenPage(q.pdf_id!, page) : undefined}
+        />
+      );
+    }
+    return (
+      <QuizRunner
+        title="Questions ratées à revoir"
+        kind="qcm"
+        chrono={chrono}
+        items={session.items.map((m) => ({ question: { ...m.question, context: m.question.context || m.intro }, index: m.question_index, quizId: m.quiz_id }))}
+        onAnswer={record}
+        onExit={exit}
+      />
+    );
+  }
+
+  const TABS: { id: Tab; label: string; icon: typeof Layers3; badge?: number }[] = [
+    { id: "cards", label: "Flashcards", icon: Layers3, badge: counts(null).due },
+    { id: "quiz", label: "QCM & dossiers", icon: ClipboardList },
+    { id: "exercises", label: "Exercices", icon: NotebookPen },
+    { id: "missed", label: "À revoir", icon: RotateCcw, badge: missed.length },
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-white/5 px-3 py-3 md:px-6">
+        <GraduationCap size={18} className="text-claude" />
+        <h1 className="mr-4 hidden shrink-0 text-sm font-semibold md:block">Espace révision</h1>
+        {TABS.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} className={`relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition ${tab === t.id ? "text-ink-100" : "text-ink-400 hover:text-ink-200"}`}>
+            {tab === t.id && <motion.span layoutId="review-tab" className="absolute inset-0 rounded-lg bg-white/[0.07]" />}
+            <t.icon size={14} className="relative" />
+            <span className="relative">{t.label}</span>
+            {!!t.badge && <span className="relative rounded-full bg-claude/20 px-1.5 text-[10px] font-bold text-claude">{t.badge}</span>}
+          </button>
+        ))}
+        <button
+          onClick={() => setExam((c) => !c)}
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs ${exam ? "bg-fusion/15 text-fusion" : "text-ink-400 hover:text-ink-200"}`}
+          title="Mode partiel : aucune correction pendant l'épreuve, corrigé complet à la fin"
+        >
+          <GraduationCap size={13} /> Mode partiel {exam ? "activé" : "désactivé"}
+        </button>
+        <button onClick={() => setChrono((c) => !c)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs ${chrono ? "bg-claude/15 text-claude" : "text-ink-400 hover:text-ink-200"}`} title="Mode examen chronométré pour les QCM">
+          <Clock size={13} /> Chrono {chrono ? "activé" : "désactivé"}
+        </button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
+          {tab === "cards" && (
+            <>
+              <aside className="max-h-[30vh] w-full shrink-0 overflow-y-auto border-b border-white/5 p-3 md:max-h-none md:w-64 md:border-b-0 md:border-r">
+                {[null, ...folders.filter((f) => !f.parent_id), ...folders.filter((f) => f.parent_id)].map((fid) => {
+                  const id = fid ? fid.id : null;
+                  const c = counts(id);
+                  if (id && c.total === 0) return null;
+                  return (
+                    <button key={id ?? "all"} onClick={() => setDeck(id)} className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${deck === id ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}>
+                      <span className={`min-w-0 flex-1 truncate ${fid?.parent_id ? "pl-3 text-[13px]" : ""}`}>{fid ? fid.name : "Toutes les cartes"}</span>
+                      {c.due > 0 && <span className="rounded-full bg-claude/20 px-1.5 text-[10px] font-bold text-claude">{c.due}</span>}
+                      {c.fresh > 0 && <span className="rounded-full bg-gemini/15 px-1.5 text-[10px] font-bold text-gemini">{c.fresh}</span>}
+                    </button>
+                  );
+                })}
+              </aside>
+              <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
+                <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-3xl p-6">
+                  <div className="flex-1">
+                    <h2 className="font-serif text-2xl">{deckName}</h2>
+                    <p className="mt-1 text-sm text-ink-400">
+                      <b className="text-claude">{current.due}</b> à réviser · <b className="text-gemini">{Math.min(current.fresh, 30)}</b> nouvelles aujourd'hui · {current.total} au total
+                    </p>
+                  </div>
+                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={start} className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-claude to-fusion px-6 py-3 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
+                    <Play size={16} fill="currentColor" /> Commencer
+                  </motion.button>
+                </motion.div>
+
+                <div className="mb-3 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500" />
+                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une carte…" className="w-full rounded-xl bg-ink-900/70 py-2 pl-8 pr-3 text-sm outline-none ring-1 ring-white/5 focus:ring-ink-600" />
+                  </div>
+                  <button onClick={() => (setAdding(true), setDraft({ front: "", back: "" }))} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-ink-300 hover:bg-white/5">
+                    <Plus size={14} /> Carte
+                  </button>
+                  {!isRemote && <button onClick={exportAnki} disabled={!current.total} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-ink-300 hover:bg-white/5 disabled:opacity-40" title="Exporter en CSV compatible Anki">
+                    <Download size={14} /> Anki
+                  </button>}
+                </div>
+
+                {adding && (
+                  <div className="glass mb-3 space-y-2 rounded-2xl p-4">
+                    <textarea value={draft.front} onChange={(e) => setDraft({ ...draft, front: e.target.value })} placeholder="Recto (pour un texte à trous : {{mot caché}})" className="h-16 w-full resize-none rounded-lg bg-ink-900 p-2 text-sm outline-none" />
+                    <textarea value={draft.back} onChange={(e) => setDraft({ ...draft, back: e.target.value })} placeholder="Verso" className="h-16 w-full resize-none rounded-lg bg-ink-900 p-2 text-sm outline-none" />
+                    <div className="flex justify-end gap-2">
+                      <button onClick={() => setAdding(false)} className="rounded-lg px-3 py-1.5 text-sm text-ink-400 hover:bg-white/5">
+                        Annuler
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (!draft.front.trim()) return;
+                          await api
+                            .addCard({ kind: /\{\{.+?\}\}/.test(draft.front) ? "cloze" : "qa", front: draft.front, back: draft.back }, filter)
+                            .catch((e) => onToast(errorMessage(e)));
+                          setAdding(false);
+                          reload();
+                          onDueChanged();
+                        }}
+                        className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950"
+                      >
+                        Ajouter
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  {shownCards.slice(0, 300).map((c) => (
+                    <div key={c.id} className="group flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.015] px-4 py-2.5 text-sm">
+                      {editing === c.id ? (
+                        <div className="flex-1 space-y-2">
+                          <textarea value={draft.front} onChange={(e) => setDraft({ ...draft, front: e.target.value })} className="h-14 w-full resize-none rounded-lg bg-ink-900 p-2 text-sm outline-none" />
+                          <textarea value={draft.back} onChange={(e) => setDraft({ ...draft, back: e.target.value })} className="h-14 w-full resize-none rounded-lg bg-ink-900 p-2 text-sm outline-none" />
+                        </div>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <p className="text-ink-100">{c.front}</p>
+                          {c.back && <p className="mt-0.5 text-[13px] text-ink-400">{c.back}</p>}
+                        </div>
+                      )}
+                      <span className="shrink-0 pt-0.5 text-[11px] text-ink-500">
+                        {c.state === 0 ? "nouvelle" : c.due <= now ? "à réviser" : `dans ${formatInterval(c.due - now)}`}
+                      </span>
+                      {editing === c.id ? (
+                        <>
+                          <button
+                            onClick={async () => {
+                              await api.updateCard(c.id, draft.front, draft.back).catch((e) => onToast(errorMessage(e)));
+                              setEditing(null);
+                              reload();
+                            }}
+                            className="rounded p-1 text-saver"
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button onClick={() => setEditing(null)} className="rounded p-1 text-ink-400">
+                            <X size={14} />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="flex opacity-0 transition group-hover:opacity-100">
+                          <button onClick={() => (setEditing(c.id), setDraft({ front: c.front, back: c.back }))} className="rounded p-1 text-ink-500 hover:text-ink-100">
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await api.deleteCard(c.id).catch((e) => onToast(errorMessage(e)));
+                              reload();
+                              onDueChanged();
+                            }}
+                            className="rounded p-1 text-ink-500 hover:text-red-300"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {shownCards.length === 0 && (
+                    <p className="py-10 text-center text-sm text-ink-500">Aucune carte. Génère-en depuis un PDF ou une fiche (bouton « Générer »), ou surligne un passage du poly.</p>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === "quiz" && (
+            <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
+              {quizzes.length === 0 && <p className="py-16 text-center text-sm text-ink-500">Aucun QCM pour l'instant. Ouvre un PDF et clique sur « Générer » → Série de QRM ou Dossier clinique.</p>}
+              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+                {quizzes.map((q) => (
+                  <motion.div key={q.id} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4">
+                    <div className="flex items-start gap-3">
+                      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${q.kind === "cas" ? "bg-alerte/15 text-alerte" : "bg-traitement/15 text-traitement"}`}>
+                        {q.kind === "cas" ? <Stethoscope size={18} /> : <ClipboardList size={18} />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-medium text-ink-100">{q.title}</p>
+                        <p className="mt-0.5 text-[11px] text-ink-500">
+                          {q.kind === "cas" ? "Dossier progressif" : "QRM"} · {q.data.questions.length} questions
+                          {q.attempts > 0 && ` · moy. ${Math.round((q.avg_score ?? 0) * 100)} %`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-center gap-2">
+                      <motion.button whileTap={{ scale: 0.96 }} onClick={() => setSession({ type: "quiz", quiz: q })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink-100 py-2 text-sm font-semibold text-ink-950">
+                        <Play size={13} fill="currentColor" /> {q.attempts ? "Refaire" : "Commencer"}
+                      </motion.button>
+                      <button
+                        onClick={async () => {
+                          await api.deleteQuiz(q.id).catch((e) => onToast(errorMessage(e)));
+                          reload();
+                        }}
+                        className="rounded-xl p-2 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </motion.div>
+                ))}
+              </motion.div>
+            </section>
+          )}
+
+          {tab === "exercises" && (
+            <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+              {exerciseSets.length === 0 && (
+                <p className="py-16 text-center text-sm text-ink-500">
+                  Aucune série d'exercices pour l'instant. Ouvre un PDF ou une fiche, clique sur « Générer » → Exercices interactifs.
+                </p>
+              )}
+              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+                {exerciseSets.map((x) => {
+                  const n = x.data.exercises?.length ?? 0;
+                  const answered = (x.answers ?? []).filter((a) => a.text?.trim() || a.images?.length).length;
+                  return (
+                    <motion.div key={x.id} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion">
+                          <NotebookPen size={18} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-sm font-medium text-ink-100">{x.title}</p>
+                          <p className="mt-0.5 text-[11px] text-ink-500">
+                            {n} exercices · {x.correction ? "corrigée" : answered ? `${answered}/${n} répondus` : "à faire"}
+                          </p>
+                        </div>
+                        {x.score != null && <span className="rounded-lg bg-saver/15 px-2 py-0.5 text-xs font-semibold text-saver">{x.score.toLocaleString("fr-FR")}/20</span>}
+                      </div>
+                      <div className="mt-4 flex items-center gap-2">
+                        <motion.button
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => setSession({ type: "exercises", set: x })}
+                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink-100 py-2 text-sm font-semibold text-ink-950"
+                        >
+                          <Play size={13} fill="currentColor" /> {x.correction ? "Voir la correction" : answered ? "Continuer" : "Commencer"}
+                        </motion.button>
+                        <button
+                          onClick={async () => {
+                            await api.deleteExerciseSet(x.id).catch((e) => onToast(errorMessage(e)));
+                            reload();
+                          }}
+                          className="rounded-xl p-2 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100"
+                          title="Supprimer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </motion.div>
+            </section>
+          )}
+
+          {tab === "missed" && (
+            <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
+              {missed.length === 0 ? (
+                <p className="py-16 text-center text-sm text-ink-500">Aucune question ratée à revoir. Bravo ! 🎯</p>
+              ) : (
+                <>
+                  <div className="glass mb-5 flex items-center gap-4 rounded-3xl p-5">
+                    <p className="flex-1 text-sm text-ink-300">
+                      <b className="text-ink-100">{missed.length}</b> question{missed.length > 1 ? "s" : ""} dont ta dernière réponse n'était pas parfaite.
+                    </p>
+                    <motion.button whileTap={{ scale: 0.96 }} onClick={() => setSession({ type: "missed", items: missed })} className="inline-flex items-center gap-2 rounded-2xl bg-claude px-5 py-2.5 text-sm font-semibold text-ink-950">
+                      <RotateCcw size={15} /> Tout refaire
+                    </motion.button>
+                  </div>
+                  <div className="space-y-2">
+                    {missed.map((m, i) => (
+                      <div key={i} className="rounded-xl border border-white/5 bg-white/[0.015] px-4 py-3 text-sm">
+                        <p className="text-ink-100">{m.question.stem}</p>
+                        <p className="mt-1 text-[11px] text-ink-500">
+                          {m.quiz_title} · dernier score {m.score.toLocaleString("fr-FR")} / 1
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}

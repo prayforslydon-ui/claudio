@@ -1,0 +1,518 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { isRemote } from "../lib/bridge";
+import {
+  BookMarked,
+  Check,
+  ChevronRight,
+  FileText,
+  Folder as FolderIcon,
+  FolderOpen,
+  FolderPlus,
+  Layers,
+  ListChecks,
+  MessageSquare,
+  NotebookPen,
+  Pencil,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { api, errorMessage } from "../lib/api";
+import type { ChatSummary, Folder, Library, Note, PdfDoc } from "../lib/types";
+
+const KINDS: { id: string; label: string; hint: string }[] = [
+  { id: "annee", label: "Année / Semestre", hint: "ex. DFASM1 — S1" },
+  { id: "ue", label: "UE / Matière", hint: "ex. Cardiologie" },
+  { id: "chapitre", label: "Chapitre / Item", hint: "ex. Item 232 — Fibrillation atriale" },
+];
+
+export type GenerateRequest = { pdf?: PdfDoc; note?: Note };
+
+interface Props {
+  library: Library;
+  chats: ChatSummary[];
+  onRefresh: () => Promise<void> | void;
+  onOpenPdf: (id: string) => void;
+  onOpenNote: (note: Note) => void;
+  onOpenChat: (chat: ChatSummary) => void;
+  onGenerate: (req: GenerateRequest) => void;
+  onToast: (msg: string, kind?: "error" | "info") => void;
+}
+
+const UNFILED = "__unfiled__";
+
+function formatSize(b: number) {
+  return b < 1_000_000 ? `${Math.round(b / 1000)} Ko` : `${(b / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+}
+
+export function LibraryView(p: Props) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [creating, setCreating] = useState<{ parent: string | null; kind: string } | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [importing, setImporting] = useState(0);
+
+  const { folders, pdfs, notes } = p.library;
+  const children = useMemo(() => {
+    const m = new Map<string | null, Folder[]>();
+    for (const f of folders) m.set(f.parent_id, [...(m.get(f.parent_id) ?? []), f]);
+    return m;
+  }, [folders]);
+
+  const subtree = useMemo(() => {
+    if (!selected || selected === UNFILED) return null;
+    const ids = new Set<string>([selected]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const f of folders) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) (ids.add(f.id), (grew = true));
+    }
+    return ids;
+  }, [selected, folders]);
+
+  const inScope = (folderId: string | null) =>
+    selected === null ? true : selected === UNFILED ? folderId === null : !!folderId && !!subtree?.has(folderId);
+
+  const shownPdfs = pdfs.filter((d) => inScope(d.folder_id));
+  const shownNotes = notes.filter((n) => inScope(n.folder_id));
+  const pdfIds = new Set(shownPdfs.map((d) => d.id));
+  const noteIds = new Set(shownNotes.map((n) => n.id));
+  const shownChats = p.chats.filter((c) => (c.pdf_id && pdfIds.has(c.pdf_id)) || (c.note_id && noteIds.has(c.note_id))).slice(0, 12);
+  const current = folders.find((f) => f.id === selected) ?? null;
+  const subfolders = selected && selected !== UNFILED ? children.get(selected) ?? [] : selected === null ? children.get(null) ?? [] : [];
+
+  const breadcrumb = useMemo(() => {
+    const out: Folder[] = [];
+    let f = current;
+    while (f) {
+      out.unshift(f);
+      f = folders.find((x) => x.id === f!.parent_id) ?? null;
+    }
+    return out;
+  }, [current, folders]);
+
+  const importFiles = async (files: File[]) => {
+    const target = selected && selected !== UNFILED ? selected : null;
+    const list = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
+    if (list.length === 0) return p.onToast("Dépose des fichiers PDF.", "info");
+    setImporting((n) => n + list.length);
+    for (const f of list) {
+      try {
+        await api.importPdfBytes(f.name, new Uint8Array(await f.arrayBuffer()), target);
+      } catch (e) {
+        p.onToast(errorMessage(e));
+      } finally {
+        setImporting((n) => n - 1);
+      }
+    }
+    await p.onRefresh();
+    p.onToast(`${list.length} PDF importé${list.length > 1 ? "s" : ""}. Ouvre-le pour l'indexer.`, "info");
+  };
+
+  const importDialog = async () => {
+    // Sur le téléphone : sélecteur de fichiers du système (Fichiers, Drive, iCloud…), envoi au PC.
+    if (isRemote) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/pdf,.pdf";
+      input.multiple = true;
+      input.onchange = () => input.files && importFiles(Array.from(input.files));
+      input.click();
+      return;
+    }
+    const res = await openDialog({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    const paths = Array.isArray(res) ? res : res ? [res] : [];
+    if (!paths.length) return;
+    setImporting((n) => n + paths.length);
+    try {
+      await api.importPdfPaths(paths, selected && selected !== UNFILED ? selected : null);
+      await p.onRefresh();
+      p.onToast(`${paths.length} PDF importé${paths.length > 1 ? "s" : ""}.`, "info");
+    } catch (e) {
+      p.onToast(errorMessage(e));
+    } finally {
+      setImporting((n) => n - paths.length);
+    }
+  };
+
+  const createFolder = async () => {
+    if (!creating || !draftName.trim()) return setCreating(null);
+    try {
+      const id = await api.createFolder(creating.parent, draftName.trim(), creating.kind);
+      if (creating.parent) setExpanded((e) => ({ ...e, [creating.parent!]: true }));
+      await p.onRefresh();
+      setSelected(id);
+    } catch (e) {
+      p.onToast(errorMessage(e));
+    }
+    setCreating(null);
+    setDraftName("");
+  };
+
+  const renderTree = (parent: string | null, depth: number): ReactNode =>
+    (children.get(parent) ?? []).map((f) => {
+      const kids = children.get(f.id) ?? [];
+      const isOpen = expanded[f.id] ?? depth < 1;
+      const active = selected === f.id;
+      return (
+        <div key={f.id}>
+          <div
+            className={`group flex items-center gap-1 rounded-lg py-1.5 pr-1 text-sm transition ${active ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}
+            style={{ paddingLeft: 8 + depth * 14 }}
+          >
+            <button onClick={() => setExpanded((e) => ({ ...e, [f.id]: !isOpen }))} className={`rounded p-0.5 text-ink-500 ${kids.length ? "" : "invisible"}`}>
+              <motion.span animate={{ rotate: isOpen ? 90 : 0 }} className="block">
+                <ChevronRight size={13} />
+              </motion.span>
+            </button>
+            {renaming === f.id ? (
+              <input
+                autoFocus
+                defaultValue={f.name}
+                onBlur={async (e) => {
+                  await api.renameFolder(f.id, e.target.value).catch(() => {});
+                  setRenaming(null);
+                  p.onRefresh();
+                }}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                className="min-w-0 flex-1 rounded bg-ink-900 px-1.5 py-0.5 text-sm outline-none ring-1 ring-ink-600"
+              />
+            ) : confirmDel === f.id ? (
+              <span className="flex flex-1 items-center gap-1 text-xs text-red-300">
+                Supprimer le dossier ?
+                <button
+                  onClick={async () => {
+                    await api.deleteFolder(f.id).catch((e) => p.onToast(errorMessage(e)));
+                    setConfirmDel(null);
+                    if (selected === f.id) setSelected(null);
+                    p.onRefresh();
+                  }}
+                  className="ml-auto rounded p-0.5 hover:bg-red-500/20"
+                >
+                  <Check size={13} />
+                </button>
+                <button onClick={() => setConfirmDel(null)} className="rounded p-0.5 hover:bg-ink-700">
+                  <X size={13} />
+                </button>
+              </span>
+            ) : (
+              <>
+                <button onClick={() => setSelected(f.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  {active ? <FolderOpen size={15} className="shrink-0 text-claude" /> : <FolderIcon size={15} className="shrink-0 text-ink-500" />}
+                  <span className="truncate">{f.name}</span>
+                </button>
+                <span className="hidden items-center group-hover:flex">
+                  <button title="Sous-dossier" onClick={() => setCreating({ parent: f.id, kind: f.kind === "annee" ? "ue" : "chapitre" })} className="rounded p-1 text-ink-500 hover:text-ink-100">
+                    <FolderPlus size={12} />
+                  </button>
+                  <button title="Renommer" onClick={() => setRenaming(f.id)} className="rounded p-1 text-ink-500 hover:text-ink-100">
+                    <Pencil size={12} />
+                  </button>
+                  <button title="Supprimer" onClick={() => setConfirmDel(f.id)} className="rounded p-1 text-ink-500 hover:text-red-300">
+                    <Trash2 size={12} />
+                  </button>
+                </span>
+              </>
+            )}
+          </div>
+          <AnimatePresence initial={false}>
+            {isOpen && kids.length > 0 && (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                {renderTree(f.id, depth + 1)}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      );
+    });
+
+  const container = { hidden: {}, show: { transition: { staggerChildren: 0.035 } } };
+  const item = { hidden: { opacity: 0, y: 10, scale: 0.98 }, show: { opacity: 1, y: 0, scale: 1 } };
+
+  return (
+    <div
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        importFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
+      {/* Arborescence */}
+      <aside className="flex max-h-[34vh] w-full shrink-0 flex-col overflow-y-auto border-b border-white/5 bg-ink-950/40 md:max-h-none md:w-[270px] md:overflow-visible md:border-b-0 md:border-r">
+        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Bibliothèque</span>
+          <div className="flex gap-1">
+            {KINDS.map((k) => (
+              <button
+                key={k.id}
+                onClick={() => setCreating({ parent: k.id === "annee" ? null : selected && selected !== UNFILED ? selected : null, kind: k.id })}
+                className="rounded-md px-1.5 py-1 text-[10px] text-ink-400 transition hover:bg-white/5 hover:text-ink-100"
+                title={`Nouveau : ${k.label}`}
+              >
+                + {k.label.split(" ")[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 pb-4">
+          <button
+            onClick={() => setSelected(null)}
+            className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${selected === null ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}
+          >
+            <Layers size={15} className="text-ink-500" /> Tout
+          </button>
+          {renderTree(null, 0)}
+          <button
+            onClick={() => setSelected(UNFILED)}
+            className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${selected === UNFILED ? "bg-white/[0.07] text-ink-100" : "text-ink-400 hover:bg-white/[0.04]"}`}
+          >
+            <FolderIcon size={15} className="text-ink-600" /> Non classés
+          </button>
+          {folders.length === 0 && (
+            <p className="mt-4 px-3 text-xs leading-relaxed text-ink-500">
+              Crée ton arborescence : <b>Année / Semestre</b> → <b>UE / Matière</b> → <b>Chapitre / Item</b>, puis glisse tes PDF dedans.
+            </p>
+          )}
+        </div>
+      </aside>
+
+      {/* Contenu */}
+      <section className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl px-8 py-7">
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-400">
+              <button onClick={() => setSelected(null)} className="hover:text-ink-100">
+                Bibliothèque
+              </button>
+              {selected === UNFILED && (
+                <>
+                  <ChevronRight size={13} /> <span className="text-ink-100">Non classés</span>
+                </>
+              )}
+              {breadcrumb.map((f) => (
+                <span key={f.id} className="flex items-center gap-1.5">
+                  <ChevronRight size={13} />
+                  <button onClick={() => setSelected(f.id)} className={f.id === selected ? "text-ink-100" : "hover:text-ink-100"}>
+                    {f.name}
+                  </button>
+                </span>
+              ))}
+            </div>
+            <motion.button
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={importDialog}
+              className="inline-flex items-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20"
+            >
+              <Upload size={15} /> Importer des PDF
+            </motion.button>
+          </div>
+
+          <AnimatePresence>
+            {creating && (
+              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="glass mb-6 flex items-center gap-3 rounded-2xl p-3">
+                <FolderPlus size={17} className="text-claude" />
+                <select
+                  value={creating.kind}
+                  onChange={(e) => setCreating({ ...creating, kind: e.target.value })}
+                  className="rounded-lg bg-ink-900 px-2 py-1.5 text-sm outline-none"
+                >
+                  {KINDS.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  autoFocus
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") createFolder();
+                    if (e.key === "Escape") setCreating(null);
+                  }}
+                  placeholder={KINDS.find((k) => k.id === creating.kind)?.hint}
+                  className="min-w-0 flex-1 rounded-lg bg-ink-900 px-3 py-1.5 text-sm outline-none ring-1 ring-ink-700 focus:ring-ink-500"
+                />
+                <span className="text-xs text-ink-500">dans {creating.parent ? folders.find((f) => f.id === creating.parent)?.name : "la racine"}</span>
+                <button onClick={createFolder} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950">
+                  Créer
+                </button>
+                <button onClick={() => setCreating(null)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-700">
+                  <X size={15} />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {importing > 0 && (
+            <div className="mb-5 overflow-hidden rounded-xl border border-ink-700">
+              <div className="skeleton h-1.5" />
+              <p className="px-4 py-2 text-xs text-ink-400">Import de {importing} PDF…</p>
+            </div>
+          )}
+
+          {subfolders.length > 0 && (
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+              {subfolders.map((f) => (
+                <motion.button
+                  key={f.id}
+                  variants={item}
+                  whileHover={{ y: -3 }}
+                  onClick={() => setSelected(f.id)}
+                  className="glass flex items-center gap-3 rounded-2xl p-4 text-left transition hover:border-white/15"
+                >
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-claude/15 text-claude">
+                    <FolderIcon size={18} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-ink-100">{f.name}</span>
+                    <span className="text-[11px] text-ink-500">{KINDS.find((k) => k.id === f.kind)?.label ?? "Dossier"}</span>
+                  </span>
+                </motion.button>
+              ))}
+            </motion.div>
+          )}
+
+          <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+            <FileText size={13} /> Polycopiés ({shownPdfs.length})
+          </h3>
+          {shownPdfs.length === 0 ? (
+            <button onClick={importDialog} className="mb-8 flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-ink-700 py-12 text-sm text-ink-500 transition hover:border-claude/60 hover:text-ink-300">
+              <Upload size={22} />
+              Glisse tes PDF ici, ou clique pour les choisir
+            </button>
+          ) : (
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+              {shownPdfs.map((d) => (
+                <motion.div key={d.id} variants={item} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4 transition hover:border-white/15">
+                  <button onClick={() => p.onOpenPdf(d.id)} className="flex items-start gap-3 text-left">
+                    <span className="grid h-12 w-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-red-400/80 to-claude text-[9px] font-bold text-white shadow-md">PDF</span>
+                    <span className="min-w-0">
+                      <span className="line-clamp-2 text-sm font-medium text-ink-100">{d.title}</span>
+                      <span className="mt-1 flex items-center gap-2 text-[11px] text-ink-500">
+                        {d.pages ? `${d.pages} p.` : "—"} · {formatSize(d.size)}
+                        {d.indexed ? (
+                          <span className="rounded bg-saver/15 px-1.5 text-saver">indexé</span>
+                        ) : (
+                          <span className="rounded bg-ink-700 px-1.5">à indexer</span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                  <div className="mt-3 flex items-center gap-1 border-t border-white/5 pt-3">
+                    <button onClick={() => p.onGenerate({ pdf: d })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-300 hover:bg-white/5 hover:text-fusion">
+                      <Sparkles size={13} /> Générer
+                    </button>
+                    <select
+                      value={d.folder_id ?? ""}
+                      onChange={async (e) => {
+                        await api.updatePdf(d.id, { folderId: e.target.value || null, moveFolder: true }).catch((er) => p.onToast(errorMessage(er)));
+                        p.onRefresh();
+                      }}
+                      className="min-w-0 flex-1 truncate rounded-lg bg-transparent px-1 py-1 text-xs text-ink-500 outline-none hover:bg-white/5"
+                      title="Déplacer"
+                    >
+                      <option value="">Non classé</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                    {confirmDel === d.id ? (
+                      <button
+                        onClick={async () => {
+                          await api.deletePdf(d.id).catch((er) => p.onToast(errorMessage(er)));
+                          setConfirmDel(null);
+                          p.onRefresh();
+                        }}
+                        className="rounded-lg bg-red-500/15 px-2 py-1 text-xs text-red-300"
+                      >
+                        Confirmer
+                      </button>
+                    ) : (
+                      <button onClick={() => setConfirmDel(d.id)} className="rounded-lg p-1.5 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100" title="Supprimer">
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+
+          {shownNotes.length > 0 && (
+            <>
+              <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+                <NotebookPen size={13} /> Fiches ({shownNotes.length})
+              </h3>
+              <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+                {shownNotes.map((n) => (
+                  <motion.button key={n.id} variants={item} whileHover={{ y: -3 }} onClick={() => p.onOpenNote(n)} className="glass flex items-center gap-3 rounded-2xl p-4 text-left transition hover:border-white/15">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion">
+                      {n.format === "pieges" ? <ListChecks size={18} /> : <BookMarked size={18} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-ink-100">{n.title}</span>
+                      <span className="text-[11px] text-ink-500">
+                        {{ synthese: "Fiche synthétique", complet: "Cours complet", pieges: "Fiche réflexe / pièges" }[n.format] ?? "Fiche"} ·{" "}
+                        {new Date(n.updated_at).toLocaleDateString("fr-FR")}
+                      </span>
+                    </span>
+                  </motion.button>
+                ))}
+              </motion.div>
+            </>
+          )}
+
+          {shownChats.length > 0 && (
+            <>
+              <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+                <MessageSquare size={13} /> Discussions liées
+              </h3>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
+                {shownChats.map((c) => (
+                  <button key={c.id} onClick={() => p.onOpenChat(c)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-300 transition hover:bg-white/5 hover:text-ink-100">
+                    <MessageSquare size={14} className="shrink-0 text-ink-500" />
+                    <span className="truncate">{c.title}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+
+      <AnimatePresence>
+        {dragging && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-3xl border-2 border-dashed border-claude bg-ink-950/80 backdrop-blur-sm"
+          >
+            <motion.div animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 1.6 }} className="flex flex-col items-center gap-3 text-ink-100">
+              <Upload size={36} className="text-claude" />
+              <span className="text-lg">Dépose tes PDF {current ? `dans « ${current.name} »` : "dans la bibliothèque"}</span>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
