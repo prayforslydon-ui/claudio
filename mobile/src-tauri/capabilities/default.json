@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "Claudio mobile : scanner de QR code pour l'appairage",
+  "description": "Claudio mobile : réseau vers le PC (Wi-Fi local) et notifications",
   "windows": [
     "main"
   ],
@@ -11,7 +11,24 @@
   ],
   "permissions": [
     "core:default",
-    "barcode-scanner:default",
-    "notification:default"
+    "notification:default",
+    "websocket:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "http://*"
+        },
+        {
+          "url": "http://*/*"
+        },
+        {
+          "url": "http://*:*"
+        },
+        {
+          "url": "http://*:*/*"
+        }
+      ]
+    }
   ]
 }

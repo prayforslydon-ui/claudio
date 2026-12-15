@@ -49,6 +49,7 @@ const FORWARDED: &[&str] = &[
 /// Message interne : demande aux téléphones connectés de se déconnecter (arrêt, nouveau jeton).
 const CLOSE_SENTINEL: &str = "\u{0}close";
 const MAX_BODY: usize = 120 * 1024 * 1024;
+const HEARTBEAT: &str = "{\"event\":\"claudio:ping\",\"payload\":null}";
 
 pub struct LanServer {
     tx: broadcast::Sender<String>,
@@ -303,8 +304,9 @@ async fn client(mut socket: WebSocket, srv: Srv) {
                 }
                 _ => {}
             },
-            _ = tokio::time::sleep(Duration::from_secs(25)) => {
-                if socket.send(Message::Ping(Bytes::new())).await.is_err() {
+            _ = tokio::time::sleep(Duration::from_secs(20)) => {
+                // Battement de cœur lisible par tous les clients (y compris le WebSocket natif du téléphone).
+                if socket.send(Message::Text(HEARTBEAT.into())).await.is_err() {
                     break;
                 }
             }

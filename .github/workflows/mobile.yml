@@ -60,9 +60,16 @@ jobs:
           npx tauri android init --ci
           # Icônes Claudio (toutes les tailles Android).
           npx tauri icon ../app-icon.png
-          # Le téléphone parle au PC en HTTP sur le Wi-Fi local : on autorise le trafic non chiffré.
-          sed -i 's/manifestPlaceholders\["usesCleartextTraffic"\] = "false"/manifestPlaceholders["usesCleartextTraffic"] = "true"/' src-tauri/gen/android/app/build.gradle.kts
-          grep -n usesCleartextTraffic src-tauri/gen/android/app/build.gradle.kts || true
+          # Le téléphone parle au PC en HTTP sur le Wi-Fi local : on autorise le trafic non chiffré,
+          # à la fois dans Gradle et directement dans le manifeste (sans dépendre du modèle généré).
+          GRADLE=src-tauri/gen/android/app/build.gradle.kts
+          MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          sed -i -E 's/(manifestPlaceholders\["usesCleartextTraffic"\] *= *)"false"/\1"true"/g' "$GRADLE"
+          sed -i 's/android:usesCleartextTraffic="[^"]*"/android:usesCleartextTraffic="true"/g' "$MANIFEST"
+          grep -q 'android:usesCleartextTraffic="true"' "$MANIFEST" || sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+          echo "--- Vérification ---"
+          grep -n usesCleartextTraffic "$GRADLE" "$MANIFEST"
+          grep -q 'android:usesCleartextTraffic="true"' "$MANIFEST"
 
       - name: Compilation
         working-directory: mobile

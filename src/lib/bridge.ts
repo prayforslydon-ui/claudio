@@ -96,13 +96,28 @@ export function setConnection(c: Connection | null) {
   socket.restart();
 }
 
+/**
+ * Requête HTTP vers le PC. Dans l'app native, elle part du cœur Rust (plugin HTTP de Tauri) :
+ * la vue web d'Android/iOS bloque sinon le HTTP local non chiffré (« Failed to fetch »).
+ */
+async function netFetch(url: string, init: RequestInit): Promise<Response> {
+  if (isNativeMobile) {
+    const { fetch: nativeFetch } = await import("@tauri-apps/plugin-http");
+    return nativeFetch(url, init);
+  }
+  return fetch(url, init);
+}
+
 /** Vérifie qu'un PC répond avec ce jeton. */
 export async function testConnection(c: Connection): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`${c.base}/api/ping`, { headers: { authorization: `Bearer ${c.token}` } });
-  } catch {
-    throw new Error("PC injoignable : vérifie que Claudio est ouvert sur le PC, que le téléphone est sur le même Wi-Fi et que le pare-feu Windows autorise Claudio.");
+    res = await netFetch(`${c.base}/api/ping`, { method: "GET", headers: { authorization: `Bearer ${c.token}` } });
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `PC injoignable (${detail}) : vérifie que Claudio est ouvert sur le PC, que le téléphone est sur le même Wi-Fi et que le pare-feu Windows autorise Claudio.`,
+    );
   }
   if (res.status === 401) throw new Error("Jeton refusé : rescanne le QR code affiché sur le PC.");
   if (!res.ok) throw new Error(`Le PC a répondu ${res.status}.`);
@@ -119,7 +134,7 @@ async function remoteFetch(path: string, init: RequestInit): Promise<Response> {
   if (!c) throw new Error("Téléphone non appairé : scanne le QR code affiché dans Claudio sur le PC (Paramètres → Téléphone).");
   let res: Response;
   try {
-    res = await fetch(`${c.base}${path}`, {
+    res = await netFetch(`${c.base}${path}`, {
       ...init,
       headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${c.token}` },
     });
@@ -195,39 +210,89 @@ const socket = (() => {
     stateListeners.forEach((f) => f(s));
   };
 
+  /** Message reçu du PC (texte JSON { event, payload }). */
+  const deliver = (raw: string) => {
+    lastSeen = Date.now();
+    try {
+      const msg = JSON.parse(raw) as { event: string; payload: unknown };
+      handlers.get(msg.event)?.forEach((h) => h({ event: msg.event, id: ++seq, payload: msg.payload }));
+    } catch {
+      /* message illisible */
+    }
+  };
+
+  let close: (() => void) | null = null;
+  let generation = 0;
+  let lastSeen = 0;
+
+  const scheduleRetry = (gen: number) => {
+    if (gen !== generation) return;
+    const old = close;
+    close = null;
+    ws = null;
+    old?.();
+    setState("offline");
+    if (timer) clearTimeout(timer);
+    // 1 s, 2 s, 4 s… plafonné à 15 s.
+    const delay = Math.min(15000, 1000 * 2 ** retry++);
+    timer = setTimeout(connect, delay);
+  };
+
   const connect = () => {
     if (!isRemote) return;
     if (timer) clearTimeout(timer);
     timer = null;
-    ws?.close();
-    ws = null;
+    close?.();
+    close = null;
+    const gen = ++generation;
     const c = current;
     if (!c) return setState("unpaired");
     setState("connecting");
     const url = `${c.base.replace(/^http/, "ws")}/api/ws?t=${encodeURIComponent(c.token)}`;
-    const sock = new WebSocket(url);
-    ws = sock;
-    sock.onopen = () => {
+    const opened = () => {
+      if (gen !== generation) return;
       retry = 0;
+      lastSeen = Date.now();
       setState("online");
     };
-    sock.onmessage = (m) => {
-      try {
-        const msg = JSON.parse(String(m.data)) as { event: string; payload: unknown };
-        handlers.get(msg.event)?.forEach((h) => h({ event: msg.event, id: ++seq, payload: msg.payload }));
-      } catch {
-        /* message illisible */
-      }
-    };
+
+    if (isNativeMobile) {
+      // WebSocket natif (Rust) : mêmes raisons que netFetch.
+      import("@tauri-apps/plugin-websocket")
+        .then(async ({ default: NativeWS }) => {
+          const sock = await NativeWS.connect(url);
+          if (gen !== generation) return void sock.disconnect().catch(() => {});
+          close = () => void sock.disconnect().catch(() => {});
+          sock.addListener((m: { type: string; data?: unknown }) => {
+            if (gen !== generation) return;
+            if (m.type === "Text" && typeof m.data === "string") deliver(m.data);
+            else if (m.type === "Close") scheduleRetry(gen);
+            else lastSeen = Date.now();
+          });
+          opened();
+        })
+        .catch(() => scheduleRetry(gen));
+      return;
+    }
+
+    const sock = new WebSocket(url);
+    ws = sock;
+    close = () => sock.close();
+    sock.onopen = opened;
+    sock.onmessage = (m) => deliver(String(m.data));
     sock.onclose = () => {
       if (ws !== sock) return;
       ws = null;
-      setState("offline");
-      // 1 s, 2 s, 4 s… plafonné à 15 s.
-      const delay = Math.min(15000, 1000 * 2 ** retry++);
-      timer = setTimeout(connect, delay);
+      scheduleRetry(gen);
     };
   };
+
+  // Chien de garde : le PC envoie un battement toutes les 20 s ; sans nouvelles depuis 60 s, on reconnecte.
+  if (isRemote && typeof window !== "undefined") {
+    setInterval(() => {
+      if (state === "online" && Date.now() - lastSeen > 60_000) scheduleRetry(generation);
+    }, 15_000);
+  }
 
   if (isRemote && typeof document !== "undefined") {
     // Retour au premier plan (téléphone déverrouillé) : reconnexion immédiate.
