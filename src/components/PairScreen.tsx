@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Camera, ClipboardPaste, Loader2, Wifi, WifiOff } from "lucide-react";
 import logoUrl from "../assets/logo.png";
-import { isNativeMobile, parsePairing, reconnect, setConnection, testConnection, type LinkState } from "../lib/bridge";
+import { isNativeMobile, parsePairing, reconnect, setConnection, testConnection, copyText, type LinkState } from "../lib/bridge";
 
 /** Écran du téléphone tant qu'aucun PC n'est appairé. */
 export function PairScreen() {
@@ -115,9 +115,16 @@ export function PairScreen() {
 
       <AnimatePresence>
         {error && (
-          <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="max-w-sm rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-            {error}
-          </motion.p>
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full max-w-sm rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-left text-xs text-red-200">
+            <pre className="whitespace-pre-wrap break-all font-mono">{error}</pre>
+            <button
+              type="button"
+              onClick={() => copyText(error)}
+              className="mt-2 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-red-100 hover:bg-white/15"
+            >
+              Copier le diagnostic
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

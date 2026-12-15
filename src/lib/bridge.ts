@@ -102,17 +102,21 @@ export function setConnection(c: Connection | null) {
  */
 async function netFetch(url: string, init: RequestInit): Promise<Response> {
   if (isNativeMobile) {
+    const t0 = Date.now();
     try {
       const { fetch: nativeFetch } = await import("@tauri-apps/plugin-http");
-      return await nativeFetch(url, init);
+      return await nativeFetch(url, { ...init, connectTimeout: 5000 } as RequestInit & { connectTimeout?: number });
     } catch (nativeErr) {
+      const nativeMs = Date.now() - t0;
+      const t1 = Date.now();
       // Repli sur fetch() de la WebView (réseau Chromium/Android, autorisé par usesCleartextTraffic + CORS).
       try {
         return await fetch(url, init);
       } catch (webErr) {
+        const webMs = Date.now() - t1;
         const n = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
         const w = webErr instanceof Error ? webErr.message : String(webErr);
-        throw new Error(`${n} | WebView: ${w}`);
+        throw new Error(`native(${nativeMs}ms): ${n}\nwebview(${webMs}ms, origin=${location.origin}): ${w}`);
       }
     }
   }
@@ -126,8 +130,16 @@ export async function testConnection(c: Connection): Promise<void> {
     res = await netFetch(`${c.base}/api/ping`, { method: "GET", headers: { authorization: `Bearer ${c.token}` } });
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
+    let probe = "";
+    if (isNativeMobile) {
+      try {
+        probe = "\n" + (await tauriInvoke<string>("debug_lan_probe", { base: c.base, token: c.token }));
+      } catch (pe) {
+        probe = `\nprobe_err=${pe instanceof Error ? pe.message : String(pe)}`;
+      }
+    }
     throw new Error(
-      `PC injoignable (${detail}) : vérifie que Claudio est ouvert sur le PC, que le téléphone est sur le même Wi-Fi et que le pare-feu Windows autorise Claudio.`,
+      `PC injoignable :\n${detail}${probe}\nonLine=${navigator.onLine} mobile=${isNativeMobile}`,
     );
   }
   if (res.status === 401) throw new Error("Jeton refusé : rescanne le QR code affiché sur le PC.");
