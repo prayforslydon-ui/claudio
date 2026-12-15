@@ -45,10 +45,55 @@ jobs:
           }
           Write-Host "Version $v"
 
+      # Mises à jour automatiques : actives si les secrets TAURI_UPDATER_PUBKEY et TAURI_SIGNING_PRIVATE_KEY
+      # existent (voir README → « Mises à jour automatiques »). Sinon la version se publie sans elles.
+      - name: Configuration des mises à jour
+        shell: pwsh
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if ($env:TAURI_UPDATER_PUBKEY) {
+            $cfg = @{
+              bundle  = @{ createUpdaterArtifacts = $true }
+              plugins = @{ updater = @{
+                pubkey    = $env:TAURI_UPDATER_PUBKEY.Trim()
+                endpoints = @("https://github.com/${{ github.repository }}/releases/latest/download/latest.json")
+              } }
+            }
+            $cfg | ConvertTo-Json -Depth 8 | Set-Content updater.conf.json -Encoding utf8NoBOM
+            "UPDATER=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Mises à jour signées : activées"
+          } else {
+            Write-Host "::warning::Secret TAURI_UPDATER_PUBKEY absent : version publiée sans mise à jour automatique."
+          }
+
       - name: Claudio (installeur NSIS)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           npm install
-          npm run tauri build
+          if ($env:UPDATER -eq "1") { npm run tauri build -- --config updater.conf.json } else { npm run tauri build }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fichier latest.json (mises à jour)
+        if: env.UPDATER == '1'
+        shell: pwsh
+        run: |
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $sig = (Get-Content "$($nsis.FullName).sig" -Raw).Trim()
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          $latest = [ordered]@{
+            version   = $v
+            notes     = "Nouvelle version de Claudio : voir la page de la version sur GitHub."
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = $sig; url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($nsis.Name)" } }
+          }
+          New-Item -ItemType Directory -Force maj | Out-Null
+          $latest | ConvertTo-Json -Depth 8 | Set-Content maj/latest.json -Encoding utf8NoBOM
+          Copy-Item $nsis.FullName maj/
+          Get-Content maj/latest.json
 
       - name: Installateur animé
         shell: pwsh
@@ -65,7 +110,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Claudio-Windows
-          path: ClaudioSetup.exe
+          path: |
+            ClaudioSetup.exe
+            maj/*
 
   mobile:
     uses: ./.github/workflows/mobile.yml
@@ -89,7 +136,11 @@ jobs:
         with:
           draft: true
           generate_release_notes: true
-          files: sortie/*
+          files: |
+            sortie/*.exe
+            sortie/*.apk
+            sortie/*.ipa
+            sortie/maj/*
           body: |
             ## Télécharger
             - **Windows :** `ClaudioSetup.exe`. Il installe Claudio, Claude Code et Antigravity CLI, sans droits administrateur.
@@ -97,6 +148,7 @@ jobs:
             - **Android :** `Claudio.apk`, à ouvrir sur le téléphone (autoriser l'installation depuis cette source).
             - **iPhone :** `Claudio-iOS-non-signe.ipa`, à installer avec Sideloadly et ton identifiant Apple.
             - Sans rien installer : sur le PC, Paramètres → Téléphone, puis scanne le QR code avec l'appareil photo.
+            - Déjà installé ? Claudio propose la mise à jour tout seul (fichiers `latest.json` et `Claudio_*_x64-setup.exe`).
 
             Claudio est un projet indépendant et open source (licence MIT), non affilié à Anthropic ni à Google.
             Outil d'aide à la révision : il ne remplace ni un cours ni un avis médical.

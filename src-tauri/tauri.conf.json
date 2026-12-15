@@ -55,7 +55,19 @@
         "displayLanguageSelector": false
       }
     },
-    "publisher": "Claudio"
+    "publisher": "Claudio",
+    "createUpdaterArtifacts": false
   },
-  "mainBinaryName": "Claudio"
+  "mainBinaryName": "Claudio",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/prayforslydon-ui/claudio/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
 }

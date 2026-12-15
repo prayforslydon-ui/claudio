@@ -101,8 +101,11 @@ export async function testConnection(c: Connection): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${c.base}/api/ping`, { headers: { authorization: `Bearer ${c.token}` } });
-  } catch {
-    throw new Error("PC injoignable : vérifie que Claudio est ouvert sur le PC, que le téléphone est sur le même Wi-Fi et que le pare-feu Windows autorise Claudio.");
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `PC injoignable (${detail}) : vérifie que Claudio est ouvert sur le PC, que le téléphone est sur le même Wi-Fi et que le pare-feu Windows autorise Claudio.`,
+    );
   }
   if (res.status === 401) throw new Error("Jeton refusé : rescanne le QR code affiché sur le PC.");
   if (!res.ok) throw new Error(`Le PC a répondu ${res.status}.`);

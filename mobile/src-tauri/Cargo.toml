@@ -15,10 +15,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-
-# Scanner de QR code (appairage avec le PC) — iOS et Android uniquement.
-[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-tauri-plugin-barcode-scanner = "2"
+# Notifications du téléphone (fin de Pomodoro).
+tauri-plugin-notification = "2"
 
 [profile.release]
 codegen-units = 1

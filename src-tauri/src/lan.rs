@@ -460,6 +460,25 @@ async fn dispatch(app: &AppHandle, cmd: &str, a: Value) -> Result<Value, String>
             s::generate_note(app.clone(), st(), arg(&a, "noteId")?, arg(&a, "source")?, arg(&a, "format")?, arg(&a, "title")?).await,
         ),
 
+        // --- Planning et Pomodoro ---
+        "generate_plan" => out(crate::planner::generate_plan(app.clone(), arg(&a, "options")?).await),
+        "list_exams_cmd" => out(crate::planner::list_exams_cmd(st())),
+        "save_exam" => out(crate::planner::save_exam(st(), arg(&a, "exam")?)),
+        "delete_exam" => out(crate::planner::delete_exam(st(), arg(&a, "examId")?)),
+        "list_plan" => out(crate::planner::list_plan(st(), arg(&a, "from")?, arg(&a, "to")?)),
+        "save_session" => out(crate::planner::save_session(st(), arg(&a, "session")?)),
+        "set_session_done" => out(crate::planner::set_session_done(st(), arg(&a, "sessionId")?, arg(&a, "done")?)),
+        "delete_session" => out(crate::planner::delete_session(st(), arg(&a, "sessionId")?)),
+        "log_pomodoro" => out(crate::planner::log_pomodoro(
+            st(),
+            arg(&a, "day")?,
+            arg(&a, "minutes")?,
+            arg(&a, "label")?,
+            arg(&a, "folderId")?,
+            arg(&a, "sessionId")?,
+        )),
+        "get_pomodoro_stats" => out(crate::planner::get_pomodoro_stats(st(), arg(&a, "day")?)),
+
         _ => Err(format!("« {cmd} » n'est disponible que sur le PC.")),
     }
 }

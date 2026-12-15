@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { BookOpen, GraduationCap, LayoutDashboard, MessagesSquare, Settings } from "lucide-react";
+import { BookOpen, CalendarClock, GraduationCap, LayoutDashboard, MessagesSquare, Settings } from "lucide-react";
 import type { AppView } from "../lib/types";
 import logo from "../assets/logo.png";
 
@@ -7,7 +7,8 @@ const ITEMS: { id: AppView; label: string; icon: typeof BookOpen; kbd: string }[
   { id: "library", label: "Bibliothèque", icon: BookOpen, kbd: "1" },
   { id: "atelier", label: "Atelier", icon: MessagesSquare, kbd: "2" },
   { id: "review", label: "Révision", icon: GraduationCap, kbd: "3" },
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, kbd: "4" },
+  { id: "planning", label: "Planning", icon: CalendarClock, kbd: "4" },
+  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, kbd: "5" },
 ];
 
 export function Rail({

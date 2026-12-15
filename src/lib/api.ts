@@ -32,6 +32,10 @@ import type {
   Highlight,
   HighlightCategory,
   LanInfo,
+  Exam,
+  PlanOptions,
+  PlanSession,
+  PomodoroStats,
 } from "./types";
 
 // Les noms d'arguments de premier niveau sont en camelCase côté JS (Tauri les convertit en snake_case).
@@ -104,6 +108,23 @@ export const api = {
   lanStatus: () => invoke<LanInfo>("lan_status"),
   lanSet: (enabled: boolean, port?: number) => invoke<LanInfo>("lan_set", { enabled, port: port ?? null }),
   lanNewToken: () => invoke<LanInfo>("lan_new_token"),
+
+  // Planning et Pomodoro
+  generatePlan: (options: PlanOptions) => invoke<{ sessions: PlanSession[]; advice: string | null }>("generate_plan", { options }),
+  listExams: () => invoke<Exam[]>("list_exams_cmd"),
+  saveExam: (exam: Partial<Exam> & { title: string; date: string }) =>
+    invoke<Exam>("save_exam", { exam: { id: "", folder_id: null, importance: 2, notes: null, created_at: 0, ...exam } }),
+  deleteExam: (examId: string) => invoke<void>("delete_exam", { examId }),
+  listPlan: (from: string, to: string) => invoke<PlanSession[]>("list_plan", { from, to }),
+  saveSession: (session: Partial<PlanSession> & { date: string; minutes: number; title: string; kind: PlanSession["kind"] }) =>
+    invoke<PlanSession>("save_session", {
+      session: { id: "", exam_id: null, folder_id: null, start: null, details: null, done: false, source: "user", created_at: 0, ...session },
+    }),
+  setSessionDone: (sessionId: string, done: boolean) => invoke<void>("set_session_done", { sessionId, done }),
+  deleteSession: (sessionId: string) => invoke<void>("delete_session", { sessionId }),
+  logPomodoro: (day: string, minutes: number, label: string | null, folderId: string | null, sessionId: string | null) =>
+    invoke<PomodoroStats>("log_pomodoro", { day, minutes, label, folderId, sessionId }),
+  pomodoroStats: (day: string) => invoke<PomodoroStats>("get_pomodoro_stats", { day }),
 
   // Surlignage PDF
   listHighlights: (pdfId: string) => invoke<Highlight[]>("list_highlights", { pdfId }),

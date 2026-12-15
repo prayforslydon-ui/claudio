@@ -157,6 +157,20 @@ Règles :
 Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
 {"highlights":[{"page":12,"category":"definition","quote":"texte exact","note":"…"}]}"#;
 
+/// Emploi du temps de révision construit à partir des examens et de la progression réelle.
+pub const PLAN_PROMPT: &str = r#"Tu es un coach de révision pour étudiant. Construis un emploi du temps de révision réaliste jusqu'aux examens ci-dessous.
+Principes :
+- Priorise selon la proximité de l'examen, son importance et les faiblesses visibles dans la progression (cartes à revoir nombreuses, moyennes de QCM ou d'exercices basses).
+- Respecte le temps quotidien visé (à ±15 %) et les jours de repos ; découpe en séances de 25 à 90 minutes ; varie les matières dans la journée.
+- Méthodes actives : flashcards (répétition espacée), QCM, exercices, annales, fiches. Peu de relecture passive.
+- Répétition espacée : revois chaque chapitre plusieurs fois, à intervalles croissants. La veille d'un examen : révision légère de ses points clés uniquement.
+- Aucune séance pour un examen après sa date.
+- Si l'heure habituelle de début est donnée, propose des heures (HH:MM) cohérentes ; sinon, laisse « start » à null.
+
+Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
+{"sessions":[{"date":"AAAA-MM-JJ","start":"18:00","minutes":50,"exam_id":"id de l'examen ou null","folder_id":"id de matière ou null","kind":"cours|fiche|flashcards|qcm|exercices|annales|revision","title":"titre court et concret","details":"ce qu'il faut faire précisément (1 à 2 phrases)"}],
+"advice":"2 à 4 conseils personnalisés, en Markdown"}"#;
+
 pub const CARD_FROM_SELECTION: &str = r#"Transforme le passage ci-dessous en UNE flashcard de révision médicale (question/réponse) précise.
 Réponds UNIQUEMENT avec un JSON valide : {"kind":"qa","front":"…","back":"…"}"#;
 

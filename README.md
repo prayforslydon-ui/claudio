@@ -41,8 +41,13 @@
 - **Pièces jointes :** PDF, Word (.docx), images, texte et Markdown.
 - **Aperçus HTML/SVG** (schémas interactifs générés par l'IA) dans un panneau isolé.
 
+**Organisation**
+- **Planning IA :** saisis tes examens. L'IA construit ton emploi du temps de révision à partir de leurs dates, de leur importance et de ta progression réelle (cartes à revoir, scores aux QCM et aux exercices).
+- **Pomodoro intégré :** il continue quand tu changes de vue, se lance depuis une séance du planning et garde un historique avec ta série de jours.
+- **Notifications :** fin de Pomodoro, séance qui commence, examen à J-7, J-3 et J-1.
+
 **Partout**
-- Application Windows avec installateur animé.
+- Application Windows avec installateur animé et **mises à jour automatiques**.
 - **iPhone et Android** sur le même Wi-Fi : le PC reste le moteur IA, le téléphone affiche tout en direct.
 
 ---
@@ -108,6 +113,20 @@ npm run tauri dev           # développement
    - `ANDROID_KEYSTORE_PASSWORD` ;
    - `ANDROID_KEY_ALIAS` (`claudio`).
 3. Garde `claudio.jks` hors du dépôt. Il est déjà exclu par `.gitignore`.
+
+**Mises à jour automatiques (signées)**
+Claudio vérifie les Releases GitHub et propose la nouvelle version en un clic. Les paquets sont signés : sans la clé du projet, aucune mise à jour n'est acceptée. Pour l'activer sur ton dépôt :
+1. Génère une paire de clés **une seule fois**, en choisissant un mot de passe :
+   ```powershell
+   npx tauri signer generate -w "$env:USERPROFILE\.tauri\claudio.key"
+   ```
+2. Dans **Settings → Secrets and variables → Actions**, ajoute :
+   - `TAURI_SIGNING_PRIVATE_KEY` : le contenu du fichier `claudio.key` ;
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : ton mot de passe ;
+   - `TAURI_UPDATER_PUBKEY` : le contenu du fichier `claudio.key.pub`.
+3. Sauvegarde `claudio.key` en lieu sûr. Si tu la perds, les versions déjà installées ne pourront plus se mettre à jour automatiquement.
+
+Sans ces secrets, les versions se publient normalement, sans mise à jour automatique.
 
 ### Structure
 

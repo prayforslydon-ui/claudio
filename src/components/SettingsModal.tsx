@@ -4,6 +4,7 @@ import { api, errorMessage } from "../lib/api";
 import { isRemote } from "../lib/bridge";
 import { PhonePanel } from "./PhonePanel";
 import { DISCLAIMER } from "./Greeting";
+import { checkForUpdatesNow } from "./UpdateBanner";
 import type { Backend, CliStatus, KeyStatus, Price, Provider, Settings, TestResult } from "../lib/types";
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
   onKeysChanged: () => void;
 }
 
-type Tab = "connexion" | "keys" | "models" | "fusion" | "saver" | "costs" | "phone";
+type Tab = "connexion" | "keys" | "models" | "fusion" | "saver" | "costs" | "planning" | "phone";
 const TABS: { id: Tab; label: string }[] = [
   { id: "connexion", label: "Connexion" },
   { id: "keys", label: "Clés API" },
@@ -22,6 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "fusion", label: "Fusion" },
   { id: "saver", label: "Économies" },
   { id: "costs", label: "Coûts" },
+  { id: "planning", label: "Planning" },
   { id: "phone", label: "Téléphone" },
 ];
 /** Sur le téléphone, la connexion aux IA et les clés API se gèrent sur le PC. */
@@ -395,6 +397,42 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
 
           <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
             {tab === "phone" && <PhonePanel />}
+            {tab === "planning" && (
+              <>
+                <Switch
+                  on={draft.notifications_enabled}
+                  onChange={(v) => set("notifications_enabled", v)}
+                  label="Notifications"
+                  hint="Fin de Pomodoro, séance du planning qui commence, examen à J-7, J-3 et J-1 (Windows : même Claudio réduit dans la barre des tâches)."
+                />
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {(
+                    [
+                      ["pomodoro_work", "Travail (min)", 5, 120],
+                      ["pomodoro_short_break", "Pause courte", 1, 60],
+                      ["pomodoro_long_break", "Pause longue", 1, 90],
+                      ["pomodoro_cycles", "Pomodoros / cycle", 1, 12],
+                    ] as const
+                  ).map(([k, label, min, max]) => (
+                    <Field key={k} label={label}>
+                      <input
+                        type="number"
+                        min={min}
+                        max={max}
+                        value={draft[k]}
+                        onChange={(e) => set(k, Math.max(min, Math.min(max, Number(e.target.value) || min)))}
+                        className={input}
+                      />
+                    </Field>
+                  ))}
+                </div>
+                {!isRemote && (
+                  <button onClick={checkForUpdatesNow} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 px-3 py-2 text-sm text-ink-300 hover:bg-ink-800">
+                    Rechercher une mise à jour de Claudio
+                  </button>
+                )}
+              </>
+            )}
             {tab === "connexion" && (
               <>
                 <p className="text-xs leading-relaxed text-ink-400">

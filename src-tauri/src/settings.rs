@@ -75,6 +75,15 @@ pub struct Settings {
     pub lan_port: u16,
     /// Jeton d'appairage (secret partagé avec les téléphones via le QR code).
     pub lan_token: String,
+
+    // --- Planning, Pomodoro, notifications ---
+    /// Rappels (séances, examens) et fin de Pomodoro en notification système.
+    pub notifications_enabled: bool,
+    pub pomodoro_work: u32,
+    pub pomodoro_short_break: u32,
+    pub pomodoro_long_break: u32,
+    /// Nombre de Pomodoros avant une longue pause.
+    pub pomodoro_cycles: u32,
 }
 
 impl Default for Settings {
@@ -115,6 +124,11 @@ impl Default for Settings {
             lan_enabled: false,
             lan_port: 47830,
             lan_token: String::new(),
+            notifications_enabled: true,
+            pomodoro_work: 25,
+            pomodoro_short_break: 5,
+            pomodoro_long_break: 15,
+            pomodoro_cycles: 4,
         }
     }
 }
@@ -185,6 +199,10 @@ impl Settings {
         if self.lan_port < 1024 {
             self.lan_port = d.lan_port;
         }
+        self.pomodoro_work = self.pomodoro_work.clamp(5, 120);
+        self.pomodoro_short_break = self.pomodoro_short_break.clamp(1, 60);
+        self.pomodoro_long_break = self.pomodoro_long_break.clamp(1, 90);
+        self.pomodoro_cycles = self.pomodoro_cycles.clamp(1, 12);
         self
     }
 }

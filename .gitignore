@@ -7,3 +7,6 @@ src-tauri/gen/
 dist-mobile/
 ClaudioSetup.exe
 *.jks
+*.key
+*.key.pub
+updater.conf.json

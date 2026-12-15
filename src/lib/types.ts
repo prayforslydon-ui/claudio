@@ -2,7 +2,7 @@ export type Provider = "claude" | "gemini";
 export type Source = "claude" | "gemini" | "fusion";
 export type ViewMode = "fusion" | "split" | "stack";
 export type Backend = "api" | "cli";
-export type AppView = "library" | "atelier" | "review" | "dashboard";
+export type AppView = "library" | "atelier" | "review" | "planning" | "dashboard";
 
 export interface Price {
   prefix: string;
@@ -44,6 +44,14 @@ export interface Settings {
   prices: Price[];
   currency: "USD" | "EUR";
   usd_to_eur: number;
+  lan_enabled: boolean;
+  lan_port: number;
+  lan_token: string;
+  notifications_enabled: boolean;
+  pomodoro_work: number;
+  pomodoro_short_break: number;
+  pomodoro_long_break: number;
+  pomodoro_cycles: number;
 }
 
 export interface ChatFlags {
@@ -428,4 +436,52 @@ export interface LanInfo {
   url: string | null;
   clients: number;
   error: string | null;
+}
+
+// ---------- Planning, Pomodoro ----------
+
+export interface Exam {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  /** AAAA-MM-JJ */
+  date: string;
+  /** 1 à 3 */
+  importance: number;
+  notes: string | null;
+  created_at: number;
+}
+
+export type SessionKind = "cours" | "fiche" | "flashcards" | "qcm" | "exercices" | "annales" | "revision";
+
+export interface PlanSession {
+  id: string;
+  exam_id: string | null;
+  folder_id: string | null;
+  date: string;
+  start: string | null;
+  minutes: number;
+  title: string;
+  kind: SessionKind;
+  details: string | null;
+  done: boolean;
+  source: "ia" | "user";
+  created_at: number;
+}
+
+export interface PlanOptions {
+  today: string;
+  minutes_per_day: number;
+  /** 0 = lundi … 6 = dimanche */
+  days_off: number[];
+  preferred_start: string | null;
+  notes: string | null;
+}
+
+export interface PomodoroStats {
+  today_minutes: number;
+  today_count: number;
+  week_minutes: number;
+  streak_days: number;
+  by_day: [string, number][];
 }

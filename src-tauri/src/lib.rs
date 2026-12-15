@@ -11,6 +11,7 @@ mod keys;
 mod lan;
 mod library;
 mod orchestrator;
+mod planner;
 mod pricing;
 mod prompts;
 mod providers;
@@ -35,6 +36,9 @@ fn show_main(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             // %APPDATA%\com.claudio.desktop\ sous Windows : base SQLite, PDF importés, bac à sable des CLI.
             let dir = app.path().app_data_dir()?;
@@ -43,6 +47,8 @@ pub fn run() {
             app.manage(state::AppState::new(conn, dir)?);
             // Serveur Wi-Fi pour le téléphone (démarre seulement s'il a été activé).
             lan::install(app.handle());
+            // Rappels de révision (séances, examens à venir).
+            planner::start_reminders(app.handle());
 
             // Icône dans la zone de notification Windows.
             let open = MenuItem::with_id(app, "open", "Ouvrir Claudio", true, None::<&str>)?;
@@ -126,6 +132,17 @@ pub fn run() {
             lan::lan_status,
             lan::lan_set,
             lan::lan_new_token,
+            planner::generate_plan,
+            planner::list_exams_cmd,
+            planner::save_exam,
+            planner::delete_exam,
+            planner::list_plan,
+            planner::save_session,
+            planner::set_session_done,
+            planner::delete_session,
+            planner::log_pomodoro,
+            planner::get_pomodoro_stats,
+            planner::notify_now,
             study::list_cards_cmd,
             study::due_cards,
             study::review_card_cmd,

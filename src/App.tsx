@@ -47,6 +47,9 @@ import { CitationContext, PreviewContext, type PreviewArtifact } from "./compone
 import { ArtifactPanel } from "./components/ArtifactPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useIsMobile } from "./hooks/useIsMobile";
+import { PomodoroProvider } from "./hooks/usePomodoro";
+import { PlanningView, PomodoroPill } from "./components/PlanningView";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { Onboarding } from "./components/Onboarding";
 
 type Toast = { id: number; kind: "error" | "info"; text: string };
@@ -57,6 +60,7 @@ const VIEW_LABEL: Record<AppView, string> = {
   library: "Bibliothèque",
   atelier: "Atelier",
   review: "Révision",
+  planning: "Planning",
   dashboard: "Tableau de bord",
 };
 
@@ -427,7 +431,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      const views: Record<string, AppView> = { "1": "library", "2": "atelier", "3": "review", "4": "dashboard" };
+      const views: Record<string, AppView> = { "1": "library", "2": "atelier", "3": "review", "4": "planning", "5": "dashboard" };
       if (e.key.toLowerCase() === "n") {
         e.preventDefault();
         newChat();
@@ -612,6 +616,7 @@ export default function App() {
   );
 
   return (
+    <PomodoroProvider settings={settings}>
     <PreviewContext.Provider value={setArtifact}>
     <div className={`relative flex h-full min-h-0 w-full overflow-hidden ${mobile ? "flex-col" : ""}`}>
       <div className="ambient">
@@ -765,6 +770,8 @@ export default function App() {
               />
             )}
 
+            {view === "planning" && <PlanningView folders={library.folders} onToast={toast} />}
+
             {view === "dashboard" && <DashboardView settings={settings} onReview={() => setView("review")} onToast={toast} />}
           </motion.div>
         </ErrorBoundary>
@@ -827,6 +834,9 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {view !== "planning" && <PomodoroPill mobile={mobile} onOpen={() => setView("planning")} />}
+      {!isRemote && <UpdateBanner onToast={toast} />}
+
       <AnimatePresence>
         {artifact && <ArtifactPanel key="artifact" artifact={artifact} onClose={() => setArtifact(null)} onToast={toast} />}
       </AnimatePresence>
@@ -856,5 +866,6 @@ export default function App() {
       </div>
     </div>
     </PreviewContext.Provider>
+    </PomodoroProvider>
   );
 }

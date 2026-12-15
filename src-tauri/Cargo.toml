@@ -17,6 +17,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
+# Notifications système (Pomodoro, rappels de révision).
+tauri-plugin-notification = "2"
+# Heure locale pour les rappels.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "process", "io-util", "net"] }
@@ -46,3 +50,8 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Mises à jour automatiques depuis les Releases GitHub (bureau uniquement).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
