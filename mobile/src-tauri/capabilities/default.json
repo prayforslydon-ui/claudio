@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "Claudio mobile : notifications",
+  "description": "Claudio mobile : scanner de QR code pour l'appairage",
   "windows": [
     "main"
   ],
@@ -11,6 +11,7 @@
   ],
   "permissions": [
     "core:default",
+    "barcode-scanner:default",
     "notification:default"
   ]
 }
