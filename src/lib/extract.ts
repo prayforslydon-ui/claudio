@@ -24,13 +24,16 @@ export function fileKind(f: File): FileKind {
   return "unsupported";
 }
 
-export async function extractPdfText(file: File, onProgress?: (page: number, total: number) => void): Promise<string> {
+export async function extractPdfPagesFromBytes(
+  bytes: Uint8Array,
+  onProgress?: (page: number, total: number) => void,
+): Promise<{ pages: string[]; chars: number }> {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await pdfjs.getDocument({ data: bytes }).promise;
   try {
-    const parts: string[] = [];
+    const pages: string[] = [];
     let chars = 0;
     for (let i = 1; i <= doc.numPages; i++) {
       onProgress?.(i, doc.numPages);
@@ -39,22 +42,68 @@ export async function extractPdfText(file: File, onProgress?: (page: number, tot
       let text = "";
       for (const item of content.items as { str?: string; hasEOL?: boolean }[]) {
         if (typeof item.str !== "string") continue;
-        text += item.str + (item.hasEOL ? "\n" : "");
+        text += item.str + (item.hasEOL ? "\n" : " ");
       }
       text = text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
       chars += text.length;
-      if (text) parts.push(`[Page ${i}]\n${text}`);
+      pages.push(text);
       page.cleanup();
     }
-    if (chars < 20 * Math.max(1, Math.min(doc.numPages, 5))) {
-      throw new Error(
-        `« ${file.name} » ne contient presque pas de texte (PDF scanné ?). Importe-le dans la Bibliothèque et utilise l'outil capture, ou envoie des photos des pages.`,
-      );
-    }
-    return parts.join("\n\n");
+    return { pages, chars };
   } finally {
     doc.destroy();
   }
+}
+
+export async function renderPdfPagesAsImages(
+  bytes: Uint8Array,
+  maxPages = 6,
+  onProgress?: (page: number, total: number) => void,
+): Promise<{ image: ImageData; label: string }[]> {
+  const pdfjs = await import("pdfjs-dist");
+  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const doc = await pdfjs.getDocument({ data: bytes }).promise;
+  try {
+    const count = Math.min(doc.numPages, maxPages);
+    const out: { image: ImageData; label: string }[] = [];
+    for (let i = 1; i <= count; i++) {
+      onProgress?.(i, count);
+      const page = await doc.getPage(i);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, IMAGE_MAX_SIDE / Math.max(vp1.width, vp1.height));
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(vp.width));
+      canvas.height = Math.max(1, Math.round(vp.height));
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        const data = canvas.toDataURL("image/jpeg", 0.88).split(",")[1] ?? "";
+        if (data) out.push({ image: { media_type: "image/jpeg", data }, label: `Page ${i}/${doc.numPages}` });
+      }
+      page.cleanup();
+    }
+    return out;
+  } finally {
+    doc.destroy();
+  }
+}
+
+export async function extractPdfText(file: File, onProgress?: (page: number, total: number) => void): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { pages, chars } = await extractPdfPagesFromBytes(bytes, onProgress);
+  if (chars < 20 * Math.max(1, Math.min(pages.length, 5))) {
+    throw new Error(
+      `« ${file.name} » ne contient presque pas de texte (PDF scanné ?). Importe-le dans la Bibliothèque et utilise l'outil capture, ou envoie des photos des pages.`,
+    );
+  }
+  return pages
+    .map((t, idx) => (t ? `[Page ${idx + 1}]\n${t}` : ""))
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export async function extractDocxText(file: File): Promise<string> {
@@ -91,7 +140,10 @@ export async function imageToData(file: File): Promise<ImageData> {
   }
 }
 
-export type Extracted = { kind: "attachment"; attachment: Attachment } | { kind: "image"; image: ImageData; label: string };
+export type Extracted =
+  | { kind: "attachment"; attachment: Attachment }
+  | { kind: "image"; image: ImageData; label: string }
+  | { kind: "images"; images: { image: ImageData; label: string }[] };
 
 /** Lit un fichier déposé dans le chat. Lève une erreur lisible si le format n'est pas pris en charge. */
 export async function readDroppedFile(file: File, onProgress?: (msg: string) => void): Promise<Extracted> {
@@ -104,7 +156,19 @@ export async function readDroppedFile(file: File, onProgress?: (msg: string) => 
     }
     case "pdf": {
       if (file.size > MAX_DOC_FILE) throw new Error(`« ${file.name} » dépasse 60 Mo : importe-le plutôt dans la Bibliothèque.`);
-      const content = await extractPdfText(file, (p, t) => onProgress?.(`Lecture de ${file.name} — page ${p}/${t}`));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const { pages, chars } = await extractPdfPagesFromBytes(bytes, (p, t) => onProgress?.(`Lecture de ${file.name} — page ${p}/${t}`));
+      if (chars < 20 * Math.max(1, Math.min(pages.length, 5))) {
+        const imgs = await renderPdfPagesAsImages(bytes, 6, (p, t) => onProgress?.(`PDF scanné : rendu de ${file.name} — page ${p}/${t}`));
+        if (imgs.length === 0) {
+          throw new Error(`« ${file.name} » ne contient aucun texte ni page exploitable.`);
+        }
+        return { kind: "images", images: imgs.map((im) => ({ ...im, label: `${file.name} (${im.label})` })) };
+      }
+      const content = pages
+        .map((t, idx) => (t ? `[Page ${idx + 1}]\n${t}` : ""))
+        .filter(Boolean)
+        .join("\n\n");
       return { kind: "attachment", attachment: { name: file.name, content } };
     }
     case "docx": {

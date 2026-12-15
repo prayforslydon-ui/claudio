@@ -114,12 +114,89 @@ pub fn install(app: &AppHandle) {
     }
 }
 
-/// Première adresse IPv4 du PC sur le réseau local (aucun paquet n'est envoyé).
-pub fn local_ip() -> Option<String> {
+fn is_usable_lan_ip(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() {
+        return false;
+    }
+    // NordLynx (10.5.0.x), CGNAT/Tailscale (100.64.0.0/10), VirtualBox (192.168.56.x)
+    if (a == 10 && b == 5 && c == 0) || (a == 100 && (64..=127).contains(&b)) || (a == 192 && b == 168 && c == 56) {
+        return false;
+    }
+    ip.is_private()
+}
+
+fn udp_probe(target: &str) -> Option<Ipv4Addr> {
     let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.connect("8.8.8.8:80").ok()?;
-    let ip = sock.local_addr().ok()?.ip();
-    (!ip.is_loopback() && !ip.is_unspecified()).then(|| ip.to_string())
+    sock.connect(target).ok()?;
+    match sock.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if is_usable_lan_ip(ip) => Some(ip),
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn windows_lan_ip() -> Option<Ipv4Addr> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("ipconfig")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut skip_adapter = false;
+    let mut best: Option<(u8, Ipv4Addr)> = None;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !raw.starts_with(' ') && !raw.starts_with('\t') && line.ends_with(':') {
+            let low = line.to_lowercase();
+            skip_adapter = ["nordlynx", "nordvpn", "openvpn", "wireguard", "tailscale", "zerotier", "virtualbox", "vmware", "hyper-v", "vethernet", "bluetooth", "wsl"]
+                .iter()
+                .any(|k| low.contains(k));
+            continue;
+        }
+        if skip_adapter {
+            continue;
+        }
+        if line.to_lowercase().contains("ipv4") {
+            if let Some(ip_str) = line.rsplit(':').next().map(|s| s.trim().trim_end_matches("(préféré)").trim()) {
+                let clean = ip_str.split('(').next().unwrap_or(ip_str).trim();
+                if let Ok(ip) = clean.parse::<Ipv4Addr>() {
+                    if is_usable_lan_ip(ip) {
+                        let [a, b, _, _] = ip.octets();
+                        let score = if a == 192 && b == 168 {
+                            3
+                        } else if a == 172 && (16..=31).contains(&b) {
+                            2
+                        } else {
+                            1
+                        };
+                        if best.is_none_or(|(bs, _)| score > bs) {
+                            best = Some((score, ip));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, ip)| ip)
+}
+
+/// Première adresse IPv4 du PC sur le réseau local (ignore les tunnels VPN comme NordLynx).
+pub fn local_ip() -> Option<String> {
+    #[cfg(windows)]
+    if let Some(ip) = windows_lan_ip() {
+        return Some(ip.to_string());
+    }
+    for target in ["192.168.1.1:80", "192.168.0.1:80", "172.20.10.1:80", "10.0.0.1:80", "8.8.8.8:80"] {
+        if let Some(ip) = udp_probe(target) {
+            return Some(ip.to_string());
+        }
+    }
+    None
 }
 
 async fn start(app: &AppHandle) -> Result<u16, String> {

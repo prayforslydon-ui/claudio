@@ -11,11 +11,11 @@ use crate::db::now_ms;
 use crate::error::AppResult;
 
 /// Au-delà de cette taille, un fichier/texte part dans le stockage hors-contexte.
-pub const OFFCONTEXT_THRESHOLD: usize = 8000;
+pub const OFFCONTEXT_THRESHOLD: usize = 28_000;
 const CHUNK_CHARS: usize = 1200;
 const OVERLAP_CHARS: usize = 150;
-pub const TOP_K: usize = 6;
-pub const MAX_INJECT_CHARS: usize = 8000;
+pub const TOP_K: usize = 14;
+pub const MAX_INJECT_CHARS: usize = 24_000;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DocInfo {

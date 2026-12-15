@@ -582,17 +582,33 @@ fn load_prior(conn: &rusqlite::Connection, chat_id: &str, exclude: &str) -> (Opt
 /// ou contenu de la fiche ouverte. Renvoie (bloc, caractères économisés par rapport au document entier).
 fn document_context(conn: &rusqlite::Connection, link: &ChatLink, question: &str) -> (Option<String>, usize) {
     if let Some(pdf_id) = link.pdf_id.as_deref() {
-        let title = library::get_pdf(conn, pdf_id).ok().flatten().map(|p| p.title).unwrap_or_default();
+        let pdf = library::get_pdf(conn, pdf_id).ok().flatten();
+        let title = pdf.as_ref().map(|p| p.title.clone()).unwrap_or_default();
+        let indexed = pdf.as_ref().is_some_and(|p| p.indexed);
         let total: usize = conn
             .query_row("SELECT COALESCE(SUM(LENGTH(content)), 0) FROM pdf_chunks WHERE pdf_id = ?1", [pdf_id], |r| r.get::<_, i64>(0))
             .unwrap_or(0) as usize;
         if total == 0 {
-            return (
-                Some("(Le PDF ouvert n'est pas encore indexé : sa recherche plein texte n'est pas disponible pour cette question.)".into()),
-                0,
-            );
+            let msg = if indexed {
+                "(Ce PDF est un document scanné sans texte extractible : utilise l'outil Capture de zone dans la visionneuse pour envoyer une page ou un schéma.)"
+            } else {
+                "(Le PDF ouvert n'est pas encore indexé : ouvre-le quelques secondes dans la visionneuse pour extraire son texte.)"
+            };
+            return (Some(msg.into()), 0);
         }
-        let hits = library::retrieve(conn, pdf_id, question, 8, 10_000).unwrap_or_default();
+        // Si le PDF tient dans ~35 000 caractères, on l'envoie en entier pour que l'IA voie tout le document.
+        if total <= 35_000 {
+            if let Ok((full_text, _)) = library::pages_text(conn, pdf_id, None, None, 35_000) {
+                if !full_text.trim().is_empty() {
+                    let block = format!(
+                        "<contenu_pdf_complet titre=\"{title}\">\n{full_text}\n</contenu_pdf_complet>\n\n{}",
+                        prompts::PDF_CONTEXT_RULES
+                    );
+                    return (Some(block), 0);
+                }
+            }
+        }
+        let hits = library::retrieve(conn, pdf_id, question, 14, 24_000).unwrap_or_default();
         if hits.is_empty() {
             return (None, 0);
         }
@@ -602,7 +618,7 @@ fn document_context(conn: &rusqlite::Connection, link: &ChatLink, question: &str
     }
     if let Some(note_id) = link.note_id.as_deref() {
         if let Ok(Some(note)) = library::get_note(conn, note_id) {
-            let body: String = note.content.chars().take(14_000).collect();
+            let body: String = note.content.chars().take(28_000).collect();
             return (Some(format!("<fiche_ouverte titre=\"{}\">\n{body}\n</fiche_ouverte>", note.title)), 0);
         }
     }

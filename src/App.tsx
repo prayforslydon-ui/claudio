@@ -5,6 +5,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { AlertTriangle, CheckCircle2, Download, FileText, NotebookPen, X } from "lucide-react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorMessage } from "./lib/api";
+import { extractPdfPagesFromBytes } from "./lib/extract";
 import { fromRecord, newExchange, uuid } from "./lib/format";
 import type {
   ExerciseSet,
@@ -296,6 +297,16 @@ export default function App() {
       setSettingsOpen(true);
       return toast("Connecte au moins une IA (abonnement ou clé API) dans les Paramètres.", "info");
     }
+    if (docPdf && !docPdf.indexed) {
+      try {
+        const buf = await api.readPdf(docPdf.id);
+        const { pages } = await extractPdfPagesFromBytes(new Uint8Array(buf));
+        await api.indexPdf(docPdf.id, pages);
+        refreshLibrary();
+      } catch {
+        /* ignore if offline or already indexing */
+      }
+    }
     const images = opts.images ?? pendingImages.map(({ media_type, data }) => ({ media_type, data }));
 
     const chatId = activeId ?? uuid();
@@ -466,6 +477,8 @@ export default function App() {
       onAddImages={(imgs) => setPendingImages((p) => [...p, ...imgs.map(({ image, label }) => ({ ...image, id: uuid(), label }))])}
       preset={preset}
       placeholder={docPdf ? `Pose ta question sur « ${docPdf.title} »…` : undefined}
+      libraryPdfs={library.pdfs}
+      onOpenPdf={(id) => openPdf(id)}
     />
   );
 

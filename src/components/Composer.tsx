@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, Brain, Database, FileText, FoldVertical, Merge, Paperclip, Scissors, Square, X, Zap } from "lucide-react";
-import type { Attachment, ChatFlags, ImageData, KeyStatus, PendingImage, Settings } from "../lib/types";
-import { readDroppedFile } from "../lib/extract";
+import { ArrowUp, BookOpen, Brain, Database, Eye, FileText, FoldVertical, Merge, Paperclip, Scissors, Square, X, Zap } from "lucide-react";
+import type { Attachment, ChatFlags, ImageData, KeyStatus, PdfDoc, PendingImage, Settings } from "../lib/types";
+import { extractPdfPagesFromBytes, readDroppedFile, renderPdfPagesAsImages } from "../lib/extract";
+import { api } from "../lib/api";
 import { LogoPulse } from "./Greeting";
 import { formatChars, prettyModel } from "../lib/format";
 
@@ -29,6 +30,8 @@ interface Props {
   /** Texte injecté de l'extérieur (ex. « Analyse cette image »), avec un compteur pour le réappliquer. */
   preset?: { text: string; nonce: number } | null;
   placeholder?: string;
+  libraryPdfs?: PdfDoc[];
+  onOpenPdf?: (id: string) => void;
 }
 
 function Toggle({
@@ -82,6 +85,7 @@ export function Composer(p: Props) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [libMenuOpen, setLibMenuOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pasteCount = useRef(0);
@@ -119,6 +123,7 @@ export function Composer(p: Props) {
       try {
         const r = await readDroppedFile(f, setReading);
         if (r.kind === "image") images.push({ image: r.image, label: r.label });
+        else if (r.kind === "images") images.push(...r.images);
         else setAttachments((a) => [...a, r.attachment]);
       } catch (e) {
         p.onError(e instanceof Error ? e.message : String(e));
@@ -126,6 +131,34 @@ export function Composer(p: Props) {
     }
     setReading(null);
     if (images.length) p.onAddImages(images);
+  };
+
+  const attachLibraryPdf = async (pdf: PdfDoc) => {
+    setLibMenuOpen(false);
+    setReading(`Lecture de ${pdf.title}…`);
+    try {
+      const buf = await api.readPdf(pdf.id);
+      const bytes = new Uint8Array(buf);
+      const { pages, chars } = await extractPdfPagesFromBytes(bytes, (pg, tot) => setReading(`Lecture de ${pdf.title} — page ${pg}/${tot}`));
+      if (!pdf.indexed) {
+        api.indexPdf(pdf.id, pages).catch(() => {});
+      }
+      if (chars < 20 * Math.max(1, Math.min(pages.length, 5))) {
+        const imgs = await renderPdfPagesAsImages(bytes, 6, (pg, tot) => setReading(`PDF scanné : ${pdf.title} — page ${pg}/${tot}`));
+        if (imgs.length === 0) throw new Error(`« ${pdf.title} » ne contient aucun texte ni page exploitable.`);
+        p.onAddImages(imgs.map((im) => ({ ...im, label: `${pdf.title} (${im.label})` })));
+      } else {
+        const content = pages
+          .map((t, idx) => (t ? `[Page ${idx + 1}]\n${t}` : ""))
+          .filter(Boolean)
+          .join("\n\n");
+        setAttachments((a) => [...a, { name: pdf.file_name || `${pdf.title}.pdf`, content }]);
+      }
+    } catch (e) {
+      p.onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(null);
+    }
   };
 
   const isCompact = text.trim().startsWith("/compact");
@@ -265,6 +298,54 @@ export function Composer(p: Props) {
           >
             <Paperclip size={17} />
           </button>
+          {p.libraryPdfs && p.libraryPdfs.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setLibMenuOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition ${
+                  libMenuOpen ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:bg-ink-700 hover:text-ink-100"
+                }`}
+                title="Joindre ou ouvrir un PDF de ta Bibliothèque"
+              >
+                <BookOpen size={14} />
+                <span>PDF</span>
+              </button>
+              {libMenuOpen && (
+                <div className="glass absolute bottom-full left-0 z-30 mb-2 max-h-64 w-72 overflow-y-auto rounded-xl p-1.5 shadow-2xl">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-500">
+                    PDF de la Bibliothèque
+                  </div>
+                  {p.libraryPdfs.map((d) => (
+                    <div key={d.id} className="flex items-center gap-1 rounded-lg hover:bg-white/5">
+                      <button
+                        type="button"
+                        onClick={() => attachLibraryPdf(d)}
+                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs text-ink-200"
+                        title="Joindre le contenu de ce PDF au message"
+                      >
+                        <FileText size={13} className="shrink-0 text-claude" />
+                        <span className="truncate">{d.title}</span>
+                      </button>
+                      {p.onOpenPdf && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLibMenuOpen(false);
+                            p.onOpenPdf!(d.id);
+                          }}
+                          className="rounded p-1.5 text-ink-500 hover:bg-white/10 hover:text-ink-100"
+                          title="Ouvrir dans la visionneuse"
+                        >
+                          <Eye size={12} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <input
             ref={fileInput}
             type="file"

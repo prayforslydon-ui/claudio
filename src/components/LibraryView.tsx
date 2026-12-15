@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
+import { extractPdfPagesFromBytes } from "../lib/extract";
 import type { ChatSummary, Folder, Library, Note, PdfDoc } from "../lib/types";
 
 const KINDS: { id: string; label: string; hint: string }[] = [
@@ -97,22 +98,38 @@ export function LibraryView(p: Props) {
     return out;
   }, [current, folders]);
 
+  const autoIndexImported = async (docs: PdfDoc[]) => {
+    for (const d of docs) {
+      if (d.indexed) continue;
+      try {
+        const buf = await api.readPdf(d.id);
+        const { pages } = await extractPdfPagesFromBytes(new Uint8Array(buf));
+        await api.indexPdf(d.id, pages);
+      } catch {
+        /* l'indexation se fera à l'ouverture si besoin */
+      }
+    }
+  };
+
   const importFiles = async (files: File[]) => {
     const target = selected && selected !== UNFILED ? selected : null;
     const list = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
     if (list.length === 0) return p.onToast("Dépose des fichiers PDF.", "info");
     setImporting((n) => n + list.length);
+    const imported: PdfDoc[] = [];
     for (const f of list) {
       try {
-        await api.importPdfBytes(f.name, new Uint8Array(await f.arrayBuffer()), target);
+        const doc = await api.importPdfBytes(f.name, new Uint8Array(await f.arrayBuffer()), target);
+        imported.push(doc);
       } catch (e) {
         p.onToast(errorMessage(e));
       } finally {
         setImporting((n) => n - 1);
       }
     }
+    await autoIndexImported(imported);
     await p.onRefresh();
-    p.onToast(`${list.length} PDF importé${list.length > 1 ? "s" : ""}. Ouvre-le pour l'indexer.`, "info");
+    p.onToast(`${list.length} PDF importé${list.length > 1 ? "s" : ""} et prêt${list.length > 1 ? "s" : ""} pour l'IA.`, "info");
   };
 
   const importDialog = async () => {
@@ -131,9 +148,10 @@ export function LibraryView(p: Props) {
     if (!paths.length) return;
     setImporting((n) => n + paths.length);
     try {
-      await api.importPdfPaths(paths, selected && selected !== UNFILED ? selected : null);
+      const docs = await api.importPdfPaths(paths, selected && selected !== UNFILED ? selected : null);
+      await autoIndexImported(docs);
       await p.onRefresh();
-      p.onToast(`${paths.length} PDF importé${paths.length > 1 ? "s" : ""}.`, "info");
+      p.onToast(`${paths.length} PDF importé${paths.length > 1 ? "s" : ""} et prêt${paths.length > 1 ? "s" : ""} pour l'IA.`, "info");
     } catch (e) {
       p.onToast(errorMessage(e));
     } finally {
