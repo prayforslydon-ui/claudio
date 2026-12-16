@@ -10,6 +10,7 @@ const CHUNK_SECONDS = 20;
 
 export interface ChunkStore {
   put(id: string, seq: number, pcm: string): Promise<void>;
+  get(id: string, seq: number): Promise<string | undefined>;
   del(id: string, seq: number): Promise<void>;
   list(id: string): Promise<{ seq: number; pcm: string }[]>;
 }
@@ -28,9 +29,20 @@ export async function createUploadQueue(
   id: string,
   store: ChunkStore,
   send: Send,
-  on: { onText: (text: string, behind: number) => void; onPending?: (n: number) => void; onError?: (msg: string) => void; retryMs?: number },
+  on: {
+    onText: (text: string, behind: number) => void;
+    onPending?: (n: number) => void;
+    onError?: (msg: string) => void;
+    /** Stockage de l'appareil plein : le bloc part quand même, mais ne survivrait pas à une fermeture. */
+    onStorageError?: (msg: string) => void;
+    retryMs?: number;
+  },
 ): Promise<UploadQueue> {
-  const items = (await store.list(id)).sort((a, b) => a.seq - b.seq);
+  // Seuls les numéros restent en mémoire ; l'audio est relu dans le stockage au moment de l'envoi
+  // (2 h hors connexion ≈ 300 Mo : trop pour la mémoire d'une WebView de téléphone).
+  const seqs = (await store.list(id)).map((c) => c.seq).sort((a, b) => a - b);
+  // Audio pas encore écrit (écriture en cours) ou impossible à écrire (stockage plein).
+  const unsaved = new Map<number, string>();
   let running = false;
   let stopped = false;
   const waiters: (() => void)[] = [];
@@ -39,36 +51,48 @@ export async function createUploadQueue(
   const pump = async () => {
     if (running) return;
     running = true;
-    while (items.length && !stopped) {
-      const { seq, pcm } = items[0];
+    while (seqs.length && !stopped) {
+      const seq = seqs[0];
       try {
-        const r = await send(seq, pcm);
+        const pcm = unsaved.get(seq) ?? (await store.get(id, seq));
+        if (pcm !== undefined) {
+          const r = await send(seq, pcm);
+          on.onText(r.text, r.behind);
+        }
         await store.del(id, seq);
-        items.shift();
-        on.onPending?.(items.length);
-        on.onText(r.text, r.behind);
+        unsaved.delete(seq);
+        seqs.shift();
+        on.onPending?.(seqs.length);
       } catch (e) {
         on.onError?.(e instanceof Error ? e.message : String(e));
         await new Promise((res) => setTimeout(res, retryMs));
       }
     }
     running = false;
-    if (!items.length) waiters.splice(0).forEach((w) => w());
+    if (!seqs.length) waiters.splice(0).forEach((w) => w());
   };
 
-  if (items.length) void pump();
+  if (seqs.length) void pump();
   return {
     async push(seq, pcm) {
-      await store.put(id, seq, pcm);
-      items.push({ seq, pcm });
-      on.onPending?.(items.length);
+      // Compté tout de suite : « Terminer » attend ce bloc même si son écriture n'est pas finie.
+      seqs.push(seq);
+      unsaved.set(seq, pcm);
+      on.onPending?.(seqs.length);
       void pump();
+      try {
+        await store.put(id, seq, pcm);
+        if (seqs.includes(seq)) unsaved.delete(seq);
+        else await store.del(id, seq); // déjà acquitté pendant l'écriture : pas de passage orphelin
+      } catch (e) {
+        on.onStorageError?.(e instanceof Error ? e.message : String(e));
+      }
     },
     get pending() {
-      return items.length;
+      return seqs.length;
     },
     flush() {
-      if (!items.length) return Promise.resolve();
+      if (!seqs.length) return Promise.resolve();
       const p = new Promise<void>((res) => waiters.push(res));
       void pump();
       return p;
@@ -104,6 +128,7 @@ export function idbStore(): ChunkStore {
         throw new Error(`Stockage du téléphone plein : libère de l'espace pour continuer l'enregistrement (${e instanceof Error ? e.message : e}).`);
       }
     },
+    get: async (id, seq) => (await tx("readonly", (s) => s.get([id, seq]))) as string | undefined,
     del: async (id, seq) => void (await tx("readwrite", (s) => s.delete([id, seq]))),
     list: async (id) => {
       const keys = (await tx("readonly", (s) => s.getAllKeys(range(id)))) as [string, number][];
@@ -143,13 +168,24 @@ export interface Recorder {
 }
 
 export async function startRecorder(opts: { onChunk: (pcmB64: string, ms: number) => void; onLevel: (rms: number) => void }): Promise<Recorder> {
+  // Créé tout de suite, pendant le geste de l'utilisateur : sinon iOS/Android peuvent le laisser suspendu.
+  const ctx = new AudioContext();
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true } });
-  } catch {
+  } catch (e) {
+    await ctx.close().catch(() => {});
+    const name = e instanceof DOMException ? e.name : "";
+    if (name === "NotFoundError") throw new Error("Aucun micro trouvé sur cet appareil.");
+    if (name === "NotReadableError") throw new Error("Le micro est déjà utilisé par une autre application.");
     throw new Error("Accès au micro refusé : autorise-le dans les réglages de l'appareil pour Claudio.");
   }
-  const ctx = new AudioContext();
+  await ctx.resume().catch(() => {});
+  if (ctx.state !== "running") {
+    stream.getTracks().forEach((t) => t.stop());
+    await ctx.close().catch(() => {});
+    throw new Error("L'enregistrement audio n'a pas pu démarrer : touche à nouveau « Démarrer ».");
+  }
   const source = ctx.createMediaStreamSource(stream);
   // shortcut: ScriptProcessorNode (déprécié mais présent partout, WebView comprises) plutôt qu'un AudioWorklet ; à remplacer s'il disparaît.
   const node = ctx.createScriptProcessor(4096, 1, 1);

@@ -105,6 +105,7 @@ export default function App() {
   const [openQuiz, setOpenQuiz] = useState<{ quiz: Quiz; nonce: number } | null>(null);
   const [openExercises, setOpenExercises] = useState<{ set: ExerciseSet; nonce: number } | null>(null);
   const [dueCount, setDueCount] = useState(0);
+  const [recordingActive, setRecordingActive] = useState(false);
   const dueRef = useRef(0);
   dueRef.current = dueCount;
   const [noteNonce, setNoteNonce] = useState(0);
@@ -700,27 +701,30 @@ export default function App() {
         Pas de `filter` non plus : il crée un bloc conteneur qui décale les éléments en position fixe.
       */}
       <div className="relative z-10 flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {/* Toujours montée (cachée ailleurs) : un enregistrement de cours continue pendant qu'on navigue. */}
+        <div className={view === "library" ? "flex h-full min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}>
+          <ErrorBoundary label={VIEW_LABEL.library} resetKey="library">
+            <LibraryView
+              library={library}
+              chats={chats}
+              onRefresh={refreshLibrary}
+              onOpenPdf={(id) => openPdf(id)}
+              onOpenNote={openNote}
+              onOpenChat={openChat}
+              onGenerate={(req) => setGenTarget(req)}
+              onToast={toast}
+              onRecordingChange={setRecordingActive}
+            />
+          </ErrorBoundary>
+        </div>
         <ErrorBoundary label={VIEW_LABEL[view]} resetKey={view}>
           <motion.div
             key={view}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden"
+            className={`h-full min-h-0 min-w-0 flex-1 overflow-hidden ${view === "library" ? "hidden" : "flex"}`}
           >
-            {view === "library" && (
-              <LibraryView
-                library={library}
-                chats={chats}
-                onRefresh={refreshLibrary}
-                onOpenPdf={(id) => openPdf(id)}
-                onOpenNote={openNote}
-                onOpenChat={openChat}
-                onGenerate={(req) => setGenTarget(req)}
-                onToast={toast}
-              />
-            )}
-
             {view === "atelier" && !mobile && (
               <>
                 {sidebarOpen && (
@@ -906,6 +910,17 @@ export default function App() {
       </AnimatePresence>
 
       {mobile && <DisclaimerOnce />}
+      {recordingActive && view !== "library" && (
+        <button
+          onClick={() => setView("library")}
+          className={`fixed z-40 inline-flex min-h-9 items-center gap-2 rounded-full border border-red-400/30 bg-ink-900/95 px-3 text-xs text-ink-100 shadow-lg backdrop-blur focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude ${
+            mobile ? "left-3 top-[calc(env(safe-area-inset-top)+4rem)]" : "bottom-5 right-6"
+          }`}
+        >
+          <span className="h-2 w-2 animate-pulse-soft rounded-full bg-red-400 motion-reduce:animate-none" aria-hidden />
+          Enregistrement en cours
+        </button>
+      )}
       {view !== "planning" && !keyboardOpen && <PomodoroPill mobile={mobile} onOpen={() => setView("planning")} />}
       {!isRemote && <UpdateBanner onToast={toast} />}
 

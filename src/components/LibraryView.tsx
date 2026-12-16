@@ -48,6 +48,8 @@ interface Props {
   onOpenChat: (chat: ChatSummary) => void;
   onGenerate: (req: GenerateRequest) => void;
   onToast: (msg: string, kind?: "error" | "info") => void;
+  /** Un enregistrement de cours est en cours (micro ouvert ou passages à envoyer). */
+  onRecordingChange?: (on: boolean) => void;
 }
 
 const UNFILED = "__unfiled__";
@@ -528,6 +530,7 @@ export function LibraryView(p: Props) {
               key={recorder === "new" ? "new" : recorder.id}
               chapters={chapters.map((c) => c.name)}
               resume={recorder === "new" ? null : recorder}
+              onActive={p.onRecordingChange}
               onCourse={(course, recordingId) => {
                 setRecorder(null);
                 confirmCourse(course, recordingId);

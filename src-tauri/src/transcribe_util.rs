@@ -58,6 +58,16 @@ pub fn split_words(text: &str, max_words: usize) -> Vec<String> {
     parts
 }
 
+/// Modèle à utiliser : l'actif s'il est téléchargé, sinon l'autre s'il l'est (la dictée ne s'arrête jamais
+/// pendant qu'un modèle se télécharge), sinon aucun.
+pub fn pick_model(active: &str, small: bool, base: bool) -> Option<&'static str> {
+    match (active == "base", small, base) {
+        (true, _, true) | (false, false, true) => Some("base"),
+        (_, true, _) => Some("small"),
+        _ => None,
+    }
+}
+
 /// Fichier du modèle Whisper ; refuse tout autre nom (il sert à construire un chemin).
 pub fn model_file(name: &str) -> Result<&'static str, String> {
     match name {
@@ -110,6 +120,14 @@ mod tests {
         words[17] = "fin.".into();
         let parts = split_words(&words.join(" "), 20 - 1);
         assert!(parts[0].ends_with("fin."), "{:?}", parts[0]);
+    }
+
+    #[test]
+    fn pick_model_falls_back_to_present() {
+        assert_eq!(pick_model("base", true, false), Some("small"));
+        assert_eq!(pick_model("base", true, true), Some("base"));
+        assert_eq!(pick_model("small", false, true), Some("base"));
+        assert_eq!(pick_model("small", false, false), None);
     }
 
     #[test]

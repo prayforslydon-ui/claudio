@@ -13,6 +13,7 @@ type Step =
   | { s: "checking" }
   | { s: "model"; downloading: boolean; done: number; total: number; error?: string }
   | { s: "ready"; error?: string }
+  | { s: "starting" }
   | { s: "recording" }
   | { s: "finishing" }
   | { s: "review"; creating?: { part: number; total: number }; error?: string };
@@ -34,11 +35,13 @@ export function RecorderPanel({
   resume,
   onCourse,
   onClose,
+  onActive,
 }: {
   chapters: string[];
   resume?: Recording | null;
   onCourse: (course: Course, recordingId: string) => void;
   onClose: () => void;
+  onActive?: (on: boolean) => void;
 }) {
   const [step, setStep] = useState<Step>(resume ? { s: "review" } : { s: "checking" });
   const [text, setText] = useState(resume?.transcript ?? "");
@@ -49,7 +52,8 @@ export function RecorderPanel({
   const [behind, setBehind] = useState(0);
   const [offline, setOffline] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [noWakeLock, setNoWakeLock] = useState(false);
+  const [noWakeLock, setNoWakeLock] = useState(() => typeof navigator === "undefined" || !("wakeLock" in navigator));
+  const [storageFull, setStorageFull] = useState<string | null>(null);
 
   const id = useRef(resume?.id ?? uuid());
   const rec = useRef<Recorder | null>(null);
@@ -57,6 +61,12 @@ export function RecorderPanel({
   const seq = useRef(0);
   const wake = useRef<WakeLockSentinel | null>(null);
   const transcriptEnd = useRef<HTMLDivElement>(null);
+
+  /** Le texte qui fait foi est celui du PC : une réponse perdue en route ne doit pas faire de trou. */
+  const reloadTranscript = async () => {
+    const r = await api.recordingGet(id.current).catch(() => null);
+    if (r?.transcript) setText(r.transcript);
+  };
 
   // Reprise : des passages restés sur l'appareil partent d'abord, puis relecture.
   useEffect(() => {
@@ -69,9 +79,11 @@ export function RecorderPanel({
         onError: setOffline,
       });
       queue.current = q;
-      if (!q.pending) return;
-      setStep({ s: "finishing" });
-      await q.flush();
+      if (q.pending) {
+        setStep({ s: "finishing" });
+        await q.flush();
+      }
+      await reloadTranscript();
       if (!cancelled) setStep({ s: "review" });
     })().catch((e) => setStep({ s: "review", error: errorMessage(e) }));
     return () => {
@@ -105,12 +117,30 @@ export function RecorderPanel({
     return () => offs.forEach((p) => p.then((off) => off()));
   }, []);
 
+  // Signale à l'app qu'un enregistrement tourne (pastille visible depuis les autres écrans).
+  const active = step.s === "starting" || step.s === "recording" || step.s === "finishing";
+  useEffect(() => {
+    onActive?.(active);
+  }, [active, onActive]);
+  useEffect(() => () => onActive?.(false), [onActive]);
+
   // Chrono
   useEffect(() => {
     if (step.s !== "recording" || paused) return;
     const t = setInterval(() => setElapsed((x) => x + 1), 1000);
     return () => clearInterval(t);
   }, [step.s, paused]);
+
+  // Le navigateur libère le verrou d'écran quand l'app passe en arrière-plan : on le redemande au retour.
+  useEffect(() => {
+    if (step.s !== "recording") return;
+    const again = () => {
+      if (document.visibilityState === "visible" && "wakeLock" in navigator)
+        navigator.wakeLock.request("screen").then((w) => (wake.current = w), () => setNoWakeLock(true));
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [step.s]);
 
   // Le texte qui arrive reste visible
   useEffect(() => {
@@ -139,8 +169,14 @@ export function RecorderPanel({
   };
 
   const start = async () => {
+    if (step.s !== "ready") return;
+    setStep({ s: "starting" });
     try {
-      await api.recordingStart(id.current).catch((e) => setOffline(errorMessage(e))); // hors connexion : on enregistre quand même
+      // Le micro d'abord : il doit démarrer pendant l'appui, et rien n'est créé sur le PC s'il est refusé.
+      rec.current = await startRecorder({
+        onChunk: (pcm) => void queue.current?.push(seq.current++, pcm),
+        onLevel: setLevel,
+      });
       queue.current = await createUploadQueue(id.current, idbStore(), (n, pcm) => api.recordingChunk(id.current, n, pcm), {
         onText: (t, b) => {
           setOffline(null);
@@ -149,11 +185,9 @@ export function RecorderPanel({
         },
         onPending: setPending,
         onError: setOffline,
+        onStorageError: setStorageFull,
       });
-      rec.current = await startRecorder({
-        onChunk: (pcm) => void queue.current?.push(seq.current++, pcm).catch((e) => setOffline(errorMessage(e))),
-        onLevel: setLevel,
-      });
+      await api.recordingStart(id.current).catch((e) => setOffline(errorMessage(e))); // hors connexion : on enregistre quand même
       try {
         wake.current = await navigator.wakeLock.request("screen");
       } catch {
@@ -161,6 +195,8 @@ export function RecorderPanel({
       }
       setStep({ s: "recording" });
     } catch (e) {
+      await rec.current?.stop();
+      rec.current = null;
       queue.current?.stop();
       setStep({ s: "ready", error: errorMessage(e) });
     }
@@ -180,6 +216,7 @@ export function RecorderPanel({
     wake.current?.release().catch(() => {});
     await queue.current?.flush();
     await api.recordingFinish(id.current).catch(() => {});
+    await reloadTranscript();
     setStep({ s: "review" });
   };
 
@@ -235,10 +272,17 @@ export function RecorderPanel({
         </div>
       )}
 
+      {step.s === "starting" && (
+        <p className="flex items-center gap-2 text-sm text-ink-300" aria-live="polite">
+          <LogoPulse size={16} /> Démarrage du micro…
+        </p>
+      )}
+
       {step.s === "ready" && (
         <div className="space-y-3">
           <p className="text-sm text-ink-300">Le texte s'affiche au fil du cours (toutes les 20 s environ). À la fin, l'IA corrige et rédige le cours complet.</p>
           <p className="text-xs text-ink-500">Garde l'écran allumé et Claudio ouvert sur le PC. L'audio n'est jamais conservé.</p>
+          {noWakeLock && <p className="text-xs text-amber-300">Cet appareil ne peut pas forcer l'écran à rester allumé : règle la mise en veille sur « jamais » pendant le cours.</p>}
           <button onClick={start} className="inline-flex items-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-100 max-md:min-h-12 max-md:w-full max-md:justify-center">
             <Mic size={15} /> Démarrer l'enregistrement
           </button>
@@ -280,9 +324,15 @@ export function RecorderPanel({
               </p>
             )}
             {pending > 0 && offline && <p className="text-amber-300">PC injoignable : {pending} passages gardés sur l'appareil, ils partiront dès que la connexion revient.</p>}
-            {behind > 1 && <p className="text-amber-300">La transcription prend un peu de retard sur le cours, elle rattrapera.</p>}
+            {(behind > 1 || (pending > 1 && !offline)) && <p className="text-amber-300">La transcription prend un peu de retard sur le cours, elle rattrapera.</p>}
+            {storageFull && <p className="text-red-300" role="alert">Stockage de l'appareil plein : les passages partent quand même, mais ne survivraient pas à une fermeture de l'app. {storageFull}</p>}
             {notice && <p className="text-ink-400">{notice}</p>}
             {noWakeLock && <p className="text-ink-500">Cet appareil ne peut pas forcer l'écran à rester allumé : évite qu'il se verrouille pendant le cours.</p>}
+            {step.s === "finishing" && offline && (
+              <button onClick={onClose} className="mt-1 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-ink-100 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude max-md:min-h-10">
+                Finir plus tard (les passages partiront quand le PC sera joignable)
+              </button>
+            )}
           </div>
         </div>
       )}

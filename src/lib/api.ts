@@ -177,6 +177,7 @@ export const api = {
   recordingStart: (id: string) => invoke<void>("recording_start", { id }),
   recordingChunk: (id: string, seq: number, pcm: string) => invoke<{ text: string; behind: number }>("recording_chunk", { id, seq, pcm }),
   recordingFinish: (id: string) => invoke<void>("recording_finish", { id }),
+  recordingGet: (id: string) => invoke<Recording | null>("recording_get", { id }),
   recordingList: () => invoke<Recording[]>("recording_list"),
   recordingUpdate: (id: string, transcript: string) => invoke<void>("recording_update", { id, transcript }),
   recordingDelete: (id: string) => invoke<void>("recording_delete", { id }),

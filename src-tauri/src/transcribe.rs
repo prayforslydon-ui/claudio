@@ -15,7 +15,7 @@ use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::orchestrator::st;
 use crate::settings;
-pub use crate::transcribe_util::{b64_decode, model_file, pcm_from_bytes, split_words, too_slow};
+pub use crate::transcribe_util::{b64_decode, model_file, pcm_from_bytes, pick_model, split_words, too_slow};
 
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS recordings (
@@ -130,9 +130,34 @@ pub async fn transcribe_model_download(app: AppHandle, name: String) -> AppResul
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err(AppError::other("Un téléchargement du moteur de dictée est déjà en cours."));
     }
-    let res = download(&app, &name, &dest).await;
-    DOWNLOADING.store(false, Ordering::SeqCst);
-    res
+    // Tâche détachée : si la requête du téléphone est coupée, le téléchargement continue sur le PC.
+    let task = tauri::async_runtime::spawn(async move {
+        let _reset = Reset(&DOWNLOADING);
+        download(&app, &name, &dest).await
+    });
+    task.await.map_err(|e| AppError::other(e.to_string()))?
+}
+
+/// Remet un drapeau à faux quand la tâche se termine, même interrompue.
+struct Reset(&'static AtomicBool);
+impl Drop for Reset {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Décompte des blocs en attente du moteur, juste même si la requête est abandonnée pendant l'attente.
+struct Waiting;
+impl Waiting {
+    fn new() -> Self {
+        PENDING.fetch_add(1, Ordering::SeqCst);
+        Waiting
+    }
+}
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        PENDING.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 async fn download(app: &AppHandle, name: &str, dest: &std::path::Path) -> AppResult<()> {
@@ -230,16 +255,16 @@ pub async fn recording_chunk(app: AppHandle, id: String, seq: i64, pcm: String) 
         let tail: String = transcript.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
         (settings::load(&conn)?.transcribe_model, tail)
     };
+    let name = pick_model(&name, model_path(&app, "small")?.exists(), model_path(&app, "base")?.exists())
+        .ok_or_else(|| AppError::other("Moteur de dictée non téléchargé : télécharge-le depuis la Bibliothèque."))?
+        .to_string();
     let path = model_path(&app, &name)?;
-    if !path.exists() {
-        return Err(AppError::other("Moteur de dictée non téléchargé : télécharge-le depuis la Bibliothèque."));
-    }
     let samples = pcm_from_bytes(&b64_decode(&pcm).map_err(AppError::other)?).map_err(AppError::other)?;
     let audio_ms = samples.len() as u64 * 1000 / SAMPLE_RATE;
 
-    PENDING.fetch_add(1, Ordering::SeqCst);
+    let waiting = Waiting::new();
     let mut guard = engine().lock().await;
-    PENDING.fetch_sub(1, Ordering::SeqCst);
+    drop(waiting);
     // Un renvoi du même bloc a pu être traité pendant l'attente.
     if !should_transcribe(&*state.db()?, &id, seq)? {
         return Ok(ChunkResult { text: String::new(), behind: PENDING.load(Ordering::SeqCst) });
@@ -265,16 +290,20 @@ pub async fn recording_chunk(app: AppHandle, id: String, seq: i64, pcm: String) 
     drop(guard);
 
     // Le PC ne suit pas le direct : bascule sur le modèle rapide pour la suite (et les prochaines fois).
+    // Le réglage ne change qu'une fois « base » présent : la dictée continue avec « small » pendant le téléchargement.
     if seq < 2 && name == "small" && audio_ms >= 5_000 && too_slow(audio_ms, took_ms) {
-        let conn = state.db()?;
-        let mut s = settings::load(&conn)?;
-        s.transcribe_model = "base".into();
-        settings::save(&conn, &s)?;
-        drop(conn);
-        let _ = app.emit(EV_DOWNGRADE, serde_json::json!({ "id": id, "took_ms": took_ms, "audio_ms": audio_ms }));
         let app2 = app.clone();
+        let id2 = id.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = transcribe_model_download(app2, "base".into()).await;
+            if transcribe_model_download(app2.clone(), "base".into()).await.is_ok() {
+                if let Ok(conn) = st(&app2).db() {
+                    if let Ok(mut s) = settings::load(&conn) {
+                        s.transcribe_model = "base".into();
+                        let _ = settings::save(&conn, &s);
+                    }
+                }
+                let _ = app2.emit(EV_DOWNGRADE, serde_json::json!({ "id": id2, "took_ms": took_ms, "audio_ms": audio_ms }));
+            }
         });
     }
     let _ = app.emit(EV_TRANSCRIPT, serde_json::json!({ "id": id, "seq": seq, "text": text }));

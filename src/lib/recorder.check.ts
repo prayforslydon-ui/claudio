@@ -1,11 +1,15 @@
 // Auto-vérification de la file d'envoi (sans framework de test) : `node` sur la version transpilée.
 import { createUploadQueue, type ChunkStore } from "./recorder";
 
-function memStore(): ChunkStore & { map: Map<string, string> } {
+function memStore(failPut = false): ChunkStore & { map: Map<string, string> } {
   const map = new Map<string, string>();
   return {
     map,
-    put: async (id, seq, pcm) => void map.set(`${id}:${seq}`, pcm),
+    put: async (id, seq, pcm) => {
+      if (failPut) throw new Error("plein");
+      map.set(`${id}:${seq}`, pcm);
+    },
+    get: async (id, seq) => map.get(`${id}:${seq}`),
     del: async (id, seq) => void map.delete(`${id}:${seq}`),
     list: async (id) =>
       [...map.entries()].filter(([k]) => k.startsWith(id + ":")).map(([k, pcm]) => ({ seq: Number(k.split(":")[1]), pcm })),
@@ -41,4 +45,23 @@ export async function checkQueue(): Promise<void> {
   const q2 = await createUploadQueue("s", store2, async (seq) => (got.push(seq), { text: "", behind: 0 }), { onText: () => {}, retryMs: 5 });
   await q2.flush();
   if (JSON.stringify(got) !== "[0,1]") throw new Error(`reprise : ${JSON.stringify(got)}`);
+
+  // Le bloc compte tout de suite (pas après l'écriture du stockage) : « Terminer » ne peut pas le rater.
+  const q3 = await createUploadQueue("t", memStore(), async () => ({ text: "", behind: 0 }), { onText: () => {}, retryMs: 5 });
+  void q3.push(0, "z");
+  if (q3.pending !== 1) throw new Error("bloc non compté immédiatement");
+  await q3.flush();
+
+  // Stockage plein : le bloc part quand même, et l'erreur est signalée.
+  const sent: string[] = [];
+  let storageError = "";
+  const q4 = await createUploadQueue("u", memStore(true), async (_seq, pcm) => (sent.push(pcm), { text: "", behind: 0 }), {
+    onText: () => {},
+    onStorageError: (m) => (storageError = m),
+    retryMs: 5,
+  });
+  await q4.push(0, "p");
+  await q4.flush();
+  if (JSON.stringify(sent) !== '["p"]') throw new Error(`stockage plein : ${JSON.stringify(sent)}`);
+  if (!storageError) throw new Error("erreur de stockage non signalée");
 }
