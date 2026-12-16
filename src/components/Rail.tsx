@@ -49,7 +49,7 @@ export function Rail({
     );
   }
   return (
-    <nav className="relative z-10 flex h-full w-[68px] shrink-0 flex-col items-center gap-1 border-r border-white/5 bg-ink-950/70 py-3 backdrop-blur-xl">
+    <nav className="relative z-10 flex h-full w-[68px] shrink-0 flex-col items-center gap-1 border-r border-white/[0.04] bg-ink-950 py-3">
       <motion.img
         src={logo}
         alt="Claudio"

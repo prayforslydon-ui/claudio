@@ -229,7 +229,7 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
         <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
           {tab === "cards" && (
             <>
-              <aside className="w-full shrink-0 border-b border-white/5 p-3 max-md:flex max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:max-h-none md:w-64 md:overflow-y-auto md:border-b-0 md:border-r">
+              <aside className="w-full shrink-0 border-b border-white/5 p-3 md:bg-ink-950 max-md:flex max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:max-h-none md:w-64 md:overflow-y-auto md:border-b-0 md:border-r">
                 {[null, ...folders.filter((f) => !f.parent_id), ...folders.filter((f) => f.parent_id)].map((fid) => {
                   const id = fid ? fid.id : null;
                   const c = counts(id);

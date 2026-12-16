@@ -30,7 +30,7 @@ export function Logo() {
   return (
     <div className="flex items-center gap-2">
       <img src={logo} alt="" width={24} height={24} className="h-6 w-6 select-none" draggable={false} />
-      <span className="text-[15px] font-semibold tracking-tight">Claudio</span>
+      <span className="font-serif text-[18px] tracking-tight text-ink-100">Claudio</span>
     </div>
   );
 }
@@ -58,7 +58,7 @@ export function Sidebar(p: Props) {
   };
 
   return (
-    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-white/5 bg-ink-950/60">
+    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-white/[0.07] bg-ink-950">
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         {p.title ? <span className="truncate text-[13px] font-medium text-ink-300">{p.title}</span> : <Logo />}
         <button onClick={p.onCollapse} className="rounded-md p-1.5 text-ink-400 hover:bg-ink-800 hover:text-ink-100" title="Masquer la barre latérale">

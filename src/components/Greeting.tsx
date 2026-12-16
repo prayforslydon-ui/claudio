@@ -240,28 +240,38 @@ export function Hero({ subtitle, compact = false, context }: { subtitle?: string
     if (!context) pick();
     return () => clearTimeout(t);
   }, [context]);
+  const logo = (
+    <motion.img
+      src={logoUrl}
+      alt=""
+      className={`${compact ? "h-12 w-12" : "h-11 w-11"} shrink-0 select-none drop-shadow-[0_6px_18px_rgba(217,119,87,0.35)]`}
+      draggable={false}
+      initial={{ scale: 0.6, rotate: -25, opacity: 0 }}
+      animate={{ scale: 1, rotate: 0, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 160, damping: 14 }}
+      whileHover={{ rotate: 45, scale: 1.08 }}
+    />
+  );
+  if (compact)
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 text-center">
+        {logo}
+        <h2 className="min-h-[1.3em] font-serif text-[26px] leading-tight text-ink-100">{greeting && <Typewriter text={greeting} onDone={() => setTyped(true)} />}</h2>
+      </div>
+    );
+  // Bureau : comme Claude, le logo à gauche de la salutation, sur une ligne.
   return (
-    <div className={`flex flex-col items-center text-center ${compact ? "gap-3 px-6" : "gap-4"}`}>
-      <motion.img
-        src={logoUrl}
-        alt=""
-        className={`${compact ? "h-12 w-12" : "h-16 w-16"} select-none drop-shadow-[0_10px_30px_rgba(217,119,87,0.35)]`}
-        draggable={false}
-        initial={{ scale: 0.6, rotate: -25, opacity: 0 }}
-        animate={{ scale: 1, rotate: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 160, damping: 14 }}
-        whileHover={{ rotate: 45, scale: 1.08 }}
-      />
-      <h2 className={`min-h-[1.3em] font-serif leading-tight text-ink-100 ${compact ? "text-[26px]" : "text-[34px]"}`}>
-        {greeting && <Typewriter text={greeting} onDone={() => setTyped(true)} />}
-      </h2>
-      {!compact && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={typed ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.5 }} className="flex flex-col items-center gap-3">
-          {subtitle && <p className="max-w-md text-sm text-ink-400">{subtitle}</p>}
-          <TrustTicker className="w-[520px] max-w-[90vw]" />
-          <p className="max-w-md text-[10.5px] leading-relaxed text-ink-600">{DISCLAIMER}</p>
-        </motion.div>
-      )}
+    <div className="flex flex-col items-center gap-3 px-4 text-center">
+      <div className="flex max-w-3xl items-center justify-center gap-3.5">
+        {logo}
+        <h2 className="min-h-[1.25em] text-left font-serif text-[38px] leading-tight tracking-[-0.01em] text-ink-100">
+          {greeting && <Typewriter text={greeting} onDone={() => setTyped(true)} />}
+        </h2>
+      </div>
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={typed ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.5 }} className="flex flex-col items-center gap-1.5">
+        {subtitle && <p className="max-w-lg text-sm text-ink-400">{subtitle}</p>}
+        <TrustTicker className="w-[520px] max-w-[90vw]" />
+      </motion.div>
     </div>
   );
 }

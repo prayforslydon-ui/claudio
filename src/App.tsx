@@ -37,7 +37,8 @@ import { Composer } from "./components/Composer";
 import { SettingsModal } from "./components/SettingsModal";
 import { ModelPicker } from "./components/ModelPicker";
 import { Rail } from "./components/Rail";
-import { DisclaimerOnce, Hero, type GreetingContext } from "./components/Greeting";
+import { DISCLAIMER, DisclaimerOnce, Hero, type GreetingContext } from "./components/Greeting";
+import { HomeShelf } from "./components/HomeShelf";
 import { ModelModeBar } from "./components/ModelModeBar";
 import { useKeyboardOpen } from "./hooks/useKeyboardOpen";
 import { prettyModel } from "./lib/format";
@@ -566,7 +567,8 @@ export default function App() {
               {composer(true)}
             </>
           ) : (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 overflow-y-auto pb-[8vh]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="my-auto flex w-full flex-col items-center gap-7 pb-6 pt-10">
             <Hero
               context={greetingContext}
               subtitle={
@@ -576,6 +578,17 @@ export default function App() {
               }
             />
             {composer(true)}
+            <HomeShelf
+              context={greetingContext}
+              pdfs={docPdf ? [] : library.pdfs}
+              dueCount={dueCount}
+              onAsk={(text) => setPreset({ text, nonce: Date.now() })}
+              onOpenPdf={(id) => openPdf(id)}
+              onReview={() => setView("review")}
+              onPlanning={() => setView("planning")}
+            />
+          </div>
+          <p className="mx-auto max-w-xl shrink-0 px-6 pb-4 text-center text-[10.5px] leading-relaxed text-ink-600">{DISCLAIMER}</p>
           </div>
           )
         ) : (
