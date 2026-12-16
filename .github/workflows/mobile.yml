@@ -74,6 +74,11 @@ jobs:
           echo "--- Vérification ---"
           grep -n usesCleartextTraffic "$GRADLE" "$MANIFEST"
           grep -q 'android:usesCleartextTraffic="true"' "$MANIFEST"
+          # Android 17 bloque le réseau local des apps qui ciblent l'API 37 sans ACCESS_LOCAL_NETWORK :
+          # en ciblant l'API 36, l'app garde l'accès implicite au réseau local (connexion au PC).
+          sed -i -E 's/targetSdk *= *[0-9]+/targetSdk = 36/' "$GRADLE"
+          grep -n "targetSdk" "$GRADLE"
+          grep -q "targetSdk = 36" "$GRADLE"
 
       - name: Compilation
         working-directory: mobile
