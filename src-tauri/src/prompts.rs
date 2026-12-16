@@ -263,3 +263,16 @@ pub fn summary_preamble(summary: &str) -> String {
 }
 
 pub const SUMMARY_ACK: &str = "Compris, je tiens compte de ce résumé pour la suite.";
+
+/// Photos d'un cours manuscrit → chapitre + cours réécrit (JSON).
+pub fn photo_course_prompt(chapters: &[String]) -> String {
+    let list = if chapters.is_empty() { "(aucun)".to_string() } else { chapters.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n") };
+    format!(
+        r#"Les photos jointes sont des pages de cours écrites à la main, dans l'ordre où elles ont été prises (photo 1 = début du cours).
+1. Identifie le chapitre traité. S'il correspond à un chapitre de cette liste, reprends son nom EXACT ; sinon propose un nom court et clair.
+Chapitres existants :
+{list}
+2. Réécris le cours au propre en Markdown, en suivant STRICTEMENT l'ordre des photos : titres, listes, tableaux, formules en LaTeX. Corrige l'orthographe, ne rajoute aucune notion absente des photos ; un passage illisible est marqué « [illisible] ».
+Réponds UNIQUEMENT avec ce JSON : {{"chapter": "…", "title": "…", "markdown": "…"}}"#
+    )
+}

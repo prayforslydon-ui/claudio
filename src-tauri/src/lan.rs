@@ -535,6 +535,7 @@ async fn dispatch(app: &AppHandle, cmd: &str, a: Value) -> Result<Value, String>
         "generate_flashcards" => out(s::generate_flashcards(app.clone(), arg(&a, "source")?, arg(&a, "count")?).await),
         "card_from_selection" => out(s::card_from_selection(app.clone(), arg(&a, "text")?, arg(&a, "page")?, arg(&a, "pdfId")?).await),
         "generate_quiz" => out(s::generate_quiz(app.clone(), arg(&a, "source")?, arg(&a, "kind")?, arg(&a, "count")?).await),
+        "photos_to_course" => out(s::photos_to_course(app.clone(), st(), arg(&a, "images")?, arg(&a, "chapters")?).await),
         "generate_note" => out(
             s::generate_note(app.clone(), st(), arg(&a, "noteId")?, arg(&a, "source")?, arg(&a, "format")?, arg(&a, "title")?).await,
         ),

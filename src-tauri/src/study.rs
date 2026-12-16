@@ -12,7 +12,7 @@ use crate::fsrs::{self, CardState, DAY_MS};
 use crate::library::{self, NoteInput};
 use crate::orchestrator::{call_provider, collect, new_id, record_usage, st, Call, Keys};
 use crate::prompts;
-use crate::providers::{ChatMsg, Provider};
+use crate::providers::{ChatMsg, ImageData, Provider};
 use crate::settings::{self, Settings};
 use crate::state::AppState;
 
@@ -789,4 +789,30 @@ pub async fn generate_note(
         let _ = app.emit(EV_GEN_DONE, GenDone { job_id: &note_id, error, model });
     });
     Ok(())
+}
+
+/// Photos de cours manuscrit → `{chapter, title, markdown}` : le front range dans le chapitre et crée le PDF.
+#[tauri::command]
+pub async fn photos_to_course(app: AppHandle, state: State<'_, AppState>, images: Vec<ImageData>, chapters: Vec<String>) -> AppResult<Value> {
+    if images.is_empty() {
+        return Err(AppError::other("Ajoute au moins une photo."));
+    }
+    let (s, keys) = load_ctx(&state)?;
+    // Claude d'abord : il lit les photos en mode abonnement ; Gemini en secours (comme la correction des exercices).
+    let order = [(Provider::Claude, s.claude_model.clone()), (Provider::Gemini, s.gemini_model_for_backend().to_string())];
+    let (provider, model) = order
+        .iter()
+        .find(|(p, _)| keys.get(*p).is_ok())
+        .cloned()
+        .ok_or_else(|| AppError::other("Connecte au moins une IA (abonnement ou clé API) pour lire les photos."))?;
+    let msgs = vec![ChatMsg::user(prompts::photo_course_prompt(&chapters)).with_images(images)];
+    let mut call = Call::new(&s, &keys, provider, &model, Some(prompts::MEDICAL_SYSTEM_PROMPT), &msgs);
+    call.max_tokens = s.max_tokens.max(16_000);
+    let (text, usage) = collect(&state.ctx, &call).await?;
+    record_usage(&app, &s, STUDIO_USAGE_ID, None, "photos-cours", provider, &model, usage);
+    let json = extract_json(&text)?;
+    if json["markdown"].as_str().map(|m| m.trim().is_empty()).unwrap_or(true) {
+        return Err(AppError::other("L'IA n'a pas réussi à lire ces photos."));
+    }
+    Ok(json)
 }

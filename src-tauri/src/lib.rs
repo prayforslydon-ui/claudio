@@ -159,6 +159,7 @@ pub fn run() {
             study::card_from_selection,
             study::generate_quiz,
             study::generate_note,
+            study::photos_to_course,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Claudio");

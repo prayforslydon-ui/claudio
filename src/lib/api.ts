@@ -167,6 +167,9 @@ export const api = {
     invoke<Quiz>("generate_quiz", { source, kind, count: count ?? null }),
   generateNote: (noteId: string, source: GenSource, format: string, title: string) =>
     invoke<void>("generate_note", { noteId, source, format, title }),
+  /** Photos de cours manuscrit (dans l'ordre de prise) → chapitre détecté + cours réécrit en Markdown. */
+  photosToCourse: (images: ImageData[], chapters: string[]) =>
+    invoke<{ chapter: string; title?: string; markdown: string }>("photos_to_course", { images, chapters }),
 };
 
 export function errorMessage(e: unknown): string {

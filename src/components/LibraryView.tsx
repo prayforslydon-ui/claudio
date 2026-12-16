@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isRemote } from "../lib/bridge";
 import {
+  AlertTriangle,
   BookMarked,
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -22,8 +24,9 @@ import {
   X,
 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
-import { extractPdfPagesFromBytes } from "../lib/extract";
-import type { ChatSummary, Folder, Library, Note, PdfDoc } from "../lib/types";
+import { extractPdfPagesFromBytes, readDroppedFile } from "../lib/extract";
+import { LogoPulse } from "./Greeting";
+import type { ChatSummary, Folder, ImageData, Library, Note, PdfDoc } from "../lib/types";
 
 const KINDS: { id: string; label: string; hint: string }[] = [
   { id: "annee", label: "Année / Semestre", hint: "ex. DFASM1 — S1" },
@@ -45,6 +48,15 @@ interface Props {
 }
 
 const UNFILED = "__unfiled__";
+const NEW_CHAPTER = "__new__";
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** Photos de cours manuscrit → chapitre détecté (à confirmer) → PDF réécrit rangé dans le chapitre. */
+type PhotoFlow =
+  | { step: "reading"; count: number }
+  | { step: "confirm"; target: string; newName: string; title: string; markdown: string; error?: string }
+  | { step: "saving" }
+  | { step: "error"; images: ImageData[]; message: string };
 
 function formatSize(b: number) {
   return b < 1_000_000 ? `${Math.round(b / 1000)} Ko` : `${(b / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
@@ -93,6 +105,70 @@ export function LibraryView(p: Props) {
   const noteIds = new Set(shownNotes.map((n) => n.id));
   const shownChats = p.chats.filter((c) => (c.pdf_id && pdfIds.has(c.pdf_id)) || (c.note_id && noteIds.has(c.note_id))).slice(0, 12);
   const current = folders.find((f) => f.id === selected) ?? null;
+
+  const [photo, setPhoto] = useState<PhotoFlow | null>(null);
+  const chapters = folders.filter((f) => f.kind === "chapitre");
+
+  const readPhotos = async (images: ImageData[]) => {
+    setPhoto({ step: "reading", count: images.length });
+    try {
+      const r = await api.photosToCourse(images, chapters.map((c) => c.name));
+      const name = (r.chapter ?? "").trim();
+      const match = chapters.find((c) => norm(c.name) === norm(name));
+      setPhoto({ step: "confirm", target: match?.id ?? NEW_CHAPTER, newName: name, title: r.title?.trim() || name, markdown: r.markdown });
+    } catch (e) {
+      setPhoto({ step: "error", images, message: errorMessage(e) });
+    }
+  };
+
+  const pickPhotos = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.onchange = async () => {
+      // Ordre de prise : pour une photo, la date de modification du fichier est l'heure du cliché.
+      const files = Array.from(input.files ?? []).sort((a, b) => a.lastModified - b.lastModified);
+      if (!files.length) return;
+      try {
+        const images = await Promise.all(
+          files.map(async (f) => {
+            const r = await readDroppedFile(f);
+            if (r.kind !== "image") throw new Error(`« ${f.name} » n'est pas une photo.`);
+            return r.image;
+          }),
+        );
+        await readPhotos(images);
+      } catch (e) {
+        setPhoto({ step: "error", images: [], message: errorMessage(e) });
+      }
+    };
+    input.click();
+  };
+
+  const savePhotoCourse = async () => {
+    if (photo?.step !== "confirm") return;
+    const prev = photo;
+    const isNew = prev.target === NEW_CHAPTER;
+    if (isNew && !prev.newName.trim()) return setPhoto({ ...prev, error: "Donne un nom au chapitre." });
+    setPhoto({ step: "saving" });
+    try {
+      // Nouveau chapitre : dans le dossier ouvert (ou à côté, si c'est déjà un chapitre), sinon à la racine.
+      const parent = current ? (current.kind === "chapitre" ? current.parent_id : current.id) : null;
+      const folderId = isNew ? await api.createFolder(parent, prev.newName.trim(), "chapitre") : prev.target;
+      const name = prev.title.trim() || prev.newName.trim() || "Cours";
+      const { buildNotePdf } = await import("../lib/notePdf");
+      const doc = await api.importPdfBytes(`${name}.pdf`, await buildNotePdf(name, prev.markdown), folderId);
+      setPhoto(null);
+      await p.onRefresh();
+      setSelected(folderId);
+      p.onToast("Cours réécrit et rangé dans son chapitre.", "info");
+      p.onOpenPdf(doc.id);
+    } catch (e) {
+      // Le cours réécrit par l'IA est conservé : on revient à la confirmation.
+      setPhoto({ ...prev, error: errorMessage(e) });
+    }
+  };
   const subfolders = selected && selected !== UNFILED ? children.get(selected) ?? [] : selected === null ? children.get(null) ?? [] : [];
 
   const breadcrumb = useMemo(() => {
@@ -344,14 +420,25 @@ export function LibraryView(p: Props) {
                 </span>
               ))}
             </div>
+            <div className="flex gap-2 max-md:w-full">
+            <motion.button
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={pickPhotos}
+              disabled={!!photo && photo.step !== "error"}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude disabled:opacity-50 max-md:min-h-11 max-md:flex-1"
+            >
+              <Camera size={15} /> Photos de cours
+            </motion.button>
             <motion.button
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={importDialog}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20 max-md:min-h-11 max-md:w-full"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-100 max-md:min-h-11 max-md:flex-1"
             >
               <Upload size={15} /> Importer des PDF
             </motion.button>
+            </div>
           </div>
 
           <AnimatePresence>
@@ -387,6 +474,106 @@ export function LibraryView(p: Props) {
                 <button onClick={() => setCreating(null)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-700">
                   <X size={15} />
                 </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {photo && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="glass mb-6 rounded-2xl p-4"
+                role="region"
+                aria-label="Cours en photos"
+                aria-live="polite"
+              >
+                {(photo.step === "reading" || photo.step === "saving") && (
+                  <div className="flex items-center gap-3">
+                    <LogoPulse size={22} />
+                    <div>
+                      <p className="text-sm text-ink-100">
+                        {photo.step === "reading" ? `Lecture de ${photo.count} photo${photo.count > 1 ? "s" : ""} et réécriture du cours…` : "Création du PDF…"}
+                      </p>
+                      {photo.step === "reading" && <p className="text-xs text-ink-500">Ça peut prendre une minute selon la longueur du cours.</p>}
+                    </div>
+                  </div>
+                )}
+
+                {photo.step === "error" && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <AlertTriangle size={17} className="shrink-0 text-red-300" />
+                    <p className="min-w-0 flex-1 text-sm text-red-200">{photo.message}</p>
+                    {photo.images.length > 0 && (
+                      <button onClick={() => readPhotos(photo.images)} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950 max-md:min-h-10">
+                        Réessayer
+                      </button>
+                    )}
+                    <button onClick={() => setPhoto(null)} className="rounded-lg px-3 py-1.5 text-sm text-ink-300 hover:bg-ink-700 max-md:min-h-10">
+                      Fermer
+                    </button>
+                  </div>
+                )}
+
+                {photo.step === "confirm" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      savePhotoCourse();
+                    }}
+                    className="flex flex-col gap-3"
+                  >
+                    <div className="flex items-center gap-2 text-sm text-ink-100">
+                      <FolderOpen size={16} className="text-claude" />
+                      {photo.target === NEW_CHAPTER ? "Nouveau chapitre détecté — vérifie avant de ranger" : "Chapitre reconnu — vérifie avant de ranger"}
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs text-ink-400">
+                        Chapitre
+                        <select
+                          value={photo.target}
+                          onChange={(e) => setPhoto({ ...photo, target: e.target.value, error: undefined })}
+                          className="rounded-lg bg-ink-900 px-2 py-2 text-sm text-ink-100 outline-none ring-1 ring-ink-700 focus:ring-claude"
+                        >
+                          <option value={NEW_CHAPTER}>+ Nouveau chapitre</option>
+                          {chapters.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {photo.target === NEW_CHAPTER && (
+                        <label className="flex flex-col gap-1 text-xs text-ink-400">
+                          Nom du chapitre
+                          <input
+                            value={photo.newName}
+                            onChange={(e) => setPhoto({ ...photo, newName: e.target.value, error: undefined })}
+                            className="rounded-lg bg-ink-900 px-3 py-2 text-sm text-ink-100 outline-none ring-1 ring-ink-700 focus:ring-claude"
+                          />
+                        </label>
+                      )}
+                      <label className="flex flex-col gap-1 text-xs text-ink-400 md:col-span-2">
+                        Titre du PDF
+                        <input
+                          value={photo.title}
+                          onChange={(e) => setPhoto({ ...photo, title: e.target.value })}
+                          className="rounded-lg bg-ink-900 px-3 py-2 text-sm text-ink-100 outline-none ring-1 ring-ink-700 focus:ring-claude"
+                        />
+                      </label>
+                    </div>
+                    {photo.error && <p className="text-sm text-red-300">{photo.error}</p>}
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setPhoto(null)} className="rounded-lg px-3 py-1.5 text-sm text-ink-300 hover:bg-ink-700 max-md:min-h-11">
+                        Annuler
+                      </button>
+                      <button type="submit" className="rounded-lg bg-claude px-4 py-1.5 text-sm font-medium text-ink-950 hover:brightness-110 max-md:min-h-11 max-md:flex-1">
+                        Créer le PDF
+                      </button>
+                    </div>
+                  </form>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
