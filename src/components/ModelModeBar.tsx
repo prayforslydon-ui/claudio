@@ -59,7 +59,7 @@ export function ModelModeBar({
           ))}
         </div>
         <p className="-mt-2 mb-4 px-2 text-[13px] text-ink-500">{current.hint}</p>
-        <div className="px-2 pb-2 text-[13px] font-semibold uppercase tracking-wider text-ink-400">Modèles</div>
+        <div className="px-2 pb-2 text-[13px] font-medium text-ink-400">Modèles</div>
         <div className="flex flex-col gap-3">{pickers}</div>
       </BottomSheet>
     </>

@@ -142,7 +142,7 @@ export function GenerateDialog({ target, onClose, onNoteStarted, onCardsCreated,
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 26 }}
-        className="glass w-full max-w-2xl overflow-hidden rounded-3xl shadow-2xl"
+        className="glass w-full max-w-2xl overflow-hidden rounded-2xl shadow-2xl"
       >
         <div className="flex items-center gap-3 border-b border-white/5 px-6 py-4">
           <Sparkles size={18} className="text-fusion" />
@@ -279,7 +279,7 @@ export function GenerateDialog({ target, onClose, onNoteStarted, onCardsCreated,
                   whileTap={{ scale: 0.97 }}
                   onClick={run}
                   disabled={busy}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-claude via-fusion to-gemini px-5 py-2 text-sm font-semibold text-ink-950 shadow-lg disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-claude px-5 py-2 text-sm font-semibold text-ink-950 shadow-lg disabled:opacity-60"
                 >
                   {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Générer
                 </motion.button>

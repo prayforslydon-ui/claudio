@@ -60,7 +60,7 @@ export function Sidebar(p: Props) {
   return (
     <aside className="flex h-full w-[248px] shrink-0 flex-col border-r border-white/5 bg-ink-950/60">
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
-        {p.title ? <span className="truncate text-xs font-semibold uppercase tracking-wider text-ink-400">{p.title}</span> : <Logo />}
+        {p.title ? <span className="truncate text-[13px] font-medium text-ink-300">{p.title}</span> : <Logo />}
         <button onClick={p.onCollapse} className="rounded-md p-1.5 text-ink-400 hover:bg-ink-800 hover:text-ink-100" title="Masquer la barre latérale">
           <PanelLeftClose size={17} />
         </button>
@@ -69,13 +69,13 @@ export function Sidebar(p: Props) {
       <div className="px-3 pt-2">
         <button
           onClick={p.onNew}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-100 transition hover:bg-ink-800"
+          title="Nouvelle discussion (Ctrl N)"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
         >
           <span className="grid h-6 w-6 place-items-center rounded-full bg-claude text-ink-950">
             <Plus size={15} strokeWidth={2.5} />
           </span>
-          Nouvelle discussion
-          <kbd className="ml-auto font-mono text-[10px] text-ink-500">Ctrl N</kbd>
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Nouvelle discussion</span>
         </button>
         <div className="relative mt-2">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500" />
@@ -92,7 +92,7 @@ export function Sidebar(p: Props) {
         {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-ink-500">Aucune conversation</p>}
         {groups.map(([label, items]) => (
           <div key={label} className="mb-3">
-            <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-ink-500">{label}</div>
+            <div className="px-3 pb-1 pt-2 text-xs font-medium text-ink-500">{label}</div>
             {items.map((c) => {
               const active = c.id === p.activeId;
               return (

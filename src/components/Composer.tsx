@@ -399,7 +399,7 @@ export function Composer(p: Props) {
               </button>
               {libMenuOpen && (
                 <div className="glass absolute bottom-full left-0 z-30 mb-2 max-h-64 w-72 overflow-y-auto rounded-xl p-1.5 shadow-2xl">
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-500">
+                  <div className="px-2 py-1 text-[10px] font-medium text-ink-500">
                     PDF de la Bibliothèque
                   </div>
                   {p.libraryPdfs.map((d) => (
@@ -492,7 +492,7 @@ export function Composer(p: Props) {
           </button>
           {p.libraryPdfs && p.libraryPdfs.length > 0 && (
             <>
-              <div className="px-3 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wider text-ink-500">PDF de la Bibliothèque</div>
+              <div className="px-3 pb-1 pt-4 text-[12px] font-medium text-ink-500">PDF de la Bibliothèque</div>
               <div className="max-h-56 overflow-y-auto">
                 {p.libraryPdfs.map((d) => (
                   <div key={d.id} className="flex items-center rounded-xl active:bg-ink-800">
@@ -525,7 +525,7 @@ export function Composer(p: Props) {
               </div>
             </>
           )}
-          <div className="px-3 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wider text-ink-500">Options</div>
+          <div className="px-3 pb-1 pt-4 text-[12px] font-medium text-ink-500">Options</div>
           {FLAGS.map(({ key, label, hint, icon: Icon, color }) => {
             const on = p.flags[key];
             return (

@@ -352,7 +352,7 @@ function CorrectionReport({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.5 }}
-      className="print-target mt-4 w-full overflow-hidden rounded-3xl border border-fusion/30 bg-gradient-to-b from-fusion/[0.07] to-transparent"
+      className="print-target mt-4 w-full overflow-hidden rounded-2xl border border-fusion/30 bg-gradient-to-b from-fusion/[0.07] to-transparent"
     >
       <div className="flex flex-wrap items-center gap-3 border-b border-fusion/20 px-5 py-4">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-fusion/20 text-fusion">

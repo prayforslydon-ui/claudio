@@ -69,7 +69,7 @@ export function PairScreen() {
             whileTap={{ scale: 0.96 }}
             onClick={() => photo.current?.click()}
             disabled={busy}
-            className="inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-claude via-fusion to-gemini px-6 py-3.5 text-base font-semibold text-ink-950 shadow-[0_12px_40px_-10px_rgba(217,119,87,0.8)] disabled:opacity-60"
+            className="inline-flex items-center gap-2.5 rounded-2xl bg-claude px-6 py-3.5 text-base font-semibold text-ink-950 disabled:opacity-60"
           >
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />} Photographier le QR code
           </motion.button>

@@ -157,7 +157,7 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
         </button>
         <span className="min-w-0 max-w-[40%] truncate text-sm text-ink-300">{title}</span>
         <div className="mx-1 h-1.5 min-w-10 flex-1 md:mx-4 overflow-hidden rounded-full bg-ink-800">
-          <motion.div className="h-full rounded-full bg-gradient-to-r from-claude via-fusion to-gemini" animate={{ width: `${progress * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} />
+          <motion.div className="h-full rounded-full bg-claude" animate={{ width: `${progress * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} />
         </div>
         <span className="shrink-0 font-mono text-xs text-ink-400">
           {queue.length} restante{queue.length > 1 ? "s" : ""}
@@ -180,7 +180,7 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
               transition={{ type: "spring", stiffness: 180, damping: 22 }}
               onClick={() => setFlipped((f) => !f)}
             >
-              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-3xl p-5 shadow-2xl md:min-h-[320px] md:p-8">
+              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-2xl p-5 shadow-2xl md:min-h-[320px] md:p-8">
                 <span className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                   {card.kind === "cloze" ? "Texte à trous" : "Question"}
                   {card.state === 0 && <span className="ml-2 rounded bg-claude/20 px-1.5 py-0.5 text-claude">nouvelle</span>}
@@ -193,7 +193,7 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
                   <span className="max-md:hidden">Espace pour retourner</span>
                 </span>
               </div>
-              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-3xl p-5 shadow-2xl md:min-h-[320px] md:p-8 [transform:rotateY(180deg)]">
+              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-2xl p-5 shadow-2xl md:min-h-[320px] md:p-8 [transform:rotateY(180deg)]">
                 <span className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-saver">
                   Réponse
                   {card.page && card.pdf_id && (

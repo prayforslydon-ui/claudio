@@ -25,14 +25,12 @@ function Tile({ icon: Icon, label, value, sub, color, delay, decimals, suffix }:
       initial={{ opacity: 0, y: 14, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ delay, type: "spring", stiffness: 220, damping: 22 }}
-      whileHover={{ y: -3 }}
-      className="glass relative overflow-hidden rounded-3xl p-4 md:p-5"
+      className="glass relative overflow-hidden rounded-xl p-4 md:p-5"
     >
-      <span className="absolute -right-6 -top-6 h-24 w-24 rounded-full opacity-20 blur-2xl" style={{ background: color }} />
       <div className="flex items-center gap-2 text-xs font-medium text-ink-400">
         <Icon size={15} style={{ color }} /> {label}
       </div>
-      <div className="mt-3 text-2xl font-semibold tracking-tight text-ink-100 md:text-3xl">
+      <div className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-ink-100 md:text-[32px]">
         <CountUp value={value} decimals={decimals} suffix={suffix} />
       </div>
       {sub && <div className="mt-1 text-xs text-ink-500">{sub}</div>}
@@ -51,7 +49,7 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
     return (
       <div className="grid flex-1 grid-cols-2 content-start gap-3 p-4 md:grid-cols-4 md:gap-4 md:p-8">
         {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="skeleton h-32 rounded-3xl" />
+          <div key={i} className="skeleton h-32 rounded-xl" />
         ))}
       </div>
     );
@@ -62,6 +60,9 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
   const days = Array.from({ length: 30 }, (_, i) => today - (29 - i) * DAY);
   const byDay = new Map(d.reviews_by_day);
   const maxDay = Math.max(1, ...days.map((x) => byDay.get(x) ?? 0));
+  const total30 = days.reduce((t, x) => t + (byDay.get(x) ?? 0), 0);
+  const activeDays = days.filter((x) => (byDay.get(x) ?? 0) > 0).length;
+  const dayLabel = (x: number) => new Date(x).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   const u = d.usage;
   const saved = u.saved_cache_tokens + u.saved_rtk_tokens + u.saved_fts_tokens + u.saved_compact_tokens;
 
@@ -76,7 +77,7 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
             </p>
           </div>
           {d.cards_due > 0 && (
-            <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={onReview} className="inline-flex items-center justify-center gap-2 max-md:min-h-12 max-md:w-full rounded-2xl bg-gradient-to-r from-claude to-fusion px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={onReview} className="inline-flex items-center justify-center gap-2 max-md:min-h-12 max-md:w-full rounded-xl bg-claude px-5 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110">
               <Play size={15} fill="currentColor" /> Réviser maintenant
             </motion.button>
           )}
@@ -90,31 +91,53 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="glass rounded-3xl p-5 lg:col-span-2">
-            <div className="mb-4 flex items-center gap-2 text-xs font-medium text-ink-400">
-              <TrendingUp size={15} className="text-fusion" /> Révisions sur 30 jours
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="glass rounded-xl p-5 lg:col-span-2">
+            <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="flex items-center gap-2 text-xs font-medium text-ink-400">
+                <TrendingUp size={15} className="text-claude" /> Révisions sur 30 jours
+              </span>
+              {total30 > 0 && (
+                <span className="ml-auto text-xs text-ink-500">
+                  <b className="font-semibold tabular-nums text-ink-100">{total30}</b> cartes · {activeDays} jour{activeDays > 1 ? "s" : ""} actif{activeDays > 1 ? "s" : ""} · <span className="tabular-nums">{Math.round(total30 / 30)}</span>/jour en moyenne
+                </span>
+              )}
             </div>
-            <div className="flex h-36 items-end gap-1">
-              {days.map((day, i) => {
-                const n = byDay.get(day) ?? 0;
-                return (
-                  <div key={day} className="group relative flex h-full flex-1 items-end">
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: `${Math.max(n ? 6 : 2, (n / maxDay) * 100)}%` }}
-                      transition={{ delay: 0.25 + i * 0.015, type: "spring", stiffness: 140, damping: 18 }}
-                      className={`w-full rounded-t-md ${n ? "bg-gradient-to-t from-claude/70 to-fusion" : "bg-ink-800"}`}
-                    />
-                    <span className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-ink-700 px-1.5 py-0.5 text-[10px] opacity-0 group-hover:opacity-100 [@media(hover:none)]:hidden">
-                      {new Date(day).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} · {n}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-white/[0.07]" aria-hidden />
+              <span className="pointer-events-none absolute -top-2 right-0 bg-ink-800 pl-1.5 text-[10px] tabular-nums text-ink-500" aria-hidden>
+                {total30 > 0 ? maxDay : ""}
+              </span>
+              <div className="flex h-36 items-end gap-[3px]">
+                {days.map((day, i) => {
+                  const n = byDay.get(day) ?? 0;
+                  const isToday = i === days.length - 1;
+                  return (
+                    <div key={day} className="group relative flex h-full flex-1 items-end">
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: n ? `${Math.max(4, (n / maxDay) * 100)}%` : "3px" }}
+                        transition={{ delay: 0.25 + i * 0.015, type: "spring", stiffness: 140, damping: 18 }}
+                        className={`w-full rounded-t-[4px] transition-colors ${n ? (isToday ? "bg-claude" : "bg-claude/70 group-hover:bg-claude") : isToday ? "rounded-[2px] bg-claude/40" : "rounded-[2px] bg-white/[0.07]"}`}
+                      />
+                      <span className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-ink-700 px-1.5 py-0.5 text-[10px] text-ink-100 opacity-0 shadow-lg group-hover:opacity-100 [@media(hover:none)]:hidden">
+                        {dayLabel(day)} · {n} carte{n > 1 ? "s" : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              {total30 === 0 && (
+                <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-ink-500">Aucune révision ces 30 derniers jours. Ta première séance apparaîtra ici.</p>
+              )}
+              <div className="mt-2 flex justify-between border-t border-white/[0.06] pt-1.5 text-[10px] tabular-nums text-ink-500" aria-hidden>
+                <span>{dayLabel(days[0])}</span>
+                <span>{dayLabel(days[15])}</span>
+                <span className="text-ink-300">Aujourd'hui</span>
+              </div>
             </div>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="glass rounded-3xl p-5">
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="glass rounded-xl p-5">
             <div className="mb-4 flex items-center gap-2 text-xs font-medium text-ink-400">
               <Wallet size={15} className="text-saver" /> Consommation IA (total)
             </div>
@@ -131,7 +154,7 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
           </motion.div>
         </div>
 
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="glass mt-4 rounded-3xl p-5">
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="glass mt-4 rounded-xl p-5">
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs font-medium text-ink-400">
             <Brain size={15} className="text-claude" /> Progression par matière
             <span className="ml-auto flex flex-wrap justify-end gap-x-3 text-[11px]">
@@ -154,7 +177,7 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
                       initial={{ width: 0 }}
                       animate={{ width: `${mastery * 100}%` }}
                       transition={{ delay: 0.35 + i * 0.05, duration: 0.9, ease: "easeOut" }}
-                      className="h-full rounded-full bg-gradient-to-r from-gemini via-fusion to-saver"
+                      className="h-full rounded-full bg-saver"
                     />
                   </div>
                   <span className="text-right text-[12px] text-ink-500 md:w-64 md:text-[11px]">

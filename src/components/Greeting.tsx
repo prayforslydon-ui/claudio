@@ -293,7 +293,7 @@ export function DisclaimerOnce() {
             initial={{ y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
-            className="safe-bottom w-full max-w-md rounded-3xl border border-white/10 bg-ink-900 p-6 text-center shadow-2xl"
+            className="safe-bottom w-full max-w-md rounded-2xl border border-white/10 bg-ink-900 p-6 text-center shadow-2xl"
           >
             <img src={logoUrl} alt="" className="mx-auto mb-3 h-12 w-12" draggable={false} />
             <h2 className="mb-2 font-serif text-2xl text-ink-100">Bienvenue sur Claudio</h2>

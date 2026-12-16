@@ -39,9 +39,8 @@ function ProviderCard({ p, status, state, onInstall, onLogin, onTest, delay }: {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, type: "spring", stiffness: 200, damping: 22 }}
-      className={`glass relative overflow-hidden rounded-3xl p-6 ${state.ready ? "ring-1 ring-saver/50" : ""}`}
+      className={`glass relative overflow-hidden rounded-2xl p-6 ${state.ready ? "ring-1 ring-saver/50" : ""}`}
     >
-      <span className="absolute -right-10 -top-10 h-32 w-32 rounded-full opacity-25 blur-3xl" style={{ background: m.color }} />
       <div className="mb-5 flex items-center gap-3">
         <span className="h-3 w-3 rounded-full" style={{ background: m.color, boxShadow: `0 0 14px ${m.color}` }} />
         <span className="text-lg font-semibold">{m.name}</span>
@@ -175,7 +174,7 @@ export function Onboarding({ onDone, onUseKeys }: { onDone: (ready: Record<Provi
             whileTap={anyReady ? { scale: 0.97 } : undefined}
             disabled={!anyReady}
             onClick={() => onDone({ claude: st.claude.ready, gemini: st.gemini.ready })}
-            className="ml-auto inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-claude via-fusion to-gemini px-6 py-3 text-sm font-semibold text-ink-950 shadow-xl disabled:opacity-35"
+            className="ml-auto inline-flex items-center gap-2 rounded-xl bg-claude px-6 py-3 text-sm font-semibold text-ink-950 disabled:opacity-35"
           >
             <Sparkles size={16} /> {st.claude.ready && st.gemini.ready ? "C'est parti !" : anyReady ? "Commencer avec une seule IA" : "Connecte au moins une IA"} <ArrowRight size={16} />
           </motion.button>

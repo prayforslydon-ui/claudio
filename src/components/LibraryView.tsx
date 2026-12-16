@@ -29,6 +29,7 @@ import { extractPdfPagesFromBytes, readDroppedFile } from "../lib/extract";
 import { LogoPulse } from "./Greeting";
 import { RecorderPanel } from "./RecorderPanel";
 import { pendingRecordingIds } from "../lib/recorder";
+import { pdfCover } from "../lib/thumbs";
 import type { ChatSummary, Folder, ImageData, Library, Note, PdfDoc, Recording } from "../lib/types";
 
 const KINDS: { id: string; label: string; hint: string }[] = [
@@ -66,6 +67,74 @@ type PhotoFlow =
 function formatSize(b: number) {
   return b < 1_000_000 ? `${Math.round(b / 1000)} Ko` : `${(b / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
 }
+
+/** Couverture (1re page) d'un PDF, rendue puis mise en cache par lib/thumbs. */
+function useCover(id: string, size: number) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    pdfCover(id, size)
+      .then((u) => alive && setSrc(u))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [id, size]);
+  return { src, failed };
+}
+
+function CoverImage({ id, size }: { id: string; size: number }) {
+  const { src, failed } = useCover(id, size);
+  return src ? <img src={src} alt="" draggable={false} /> : <span className={`page-thumb block h-full ${failed ? "" : "animate-pulse-soft"}`} />;
+}
+
+/** Feuille de garde : la 1re page, avec une ou deux feuilles derrière selon le nombre de pages. */
+function PdfCover({ id, size, pages }: { id: string; size: number; pages: number }) {
+  return (
+    <span className="relative mx-auto block h-full w-[64%] max-w-[176px]">
+      {pages > 2 && <span aria-hidden className="pdf-sheet absolute inset-0 translate-x-[9px] translate-y-[5px] rotate-[3deg] transition-transform duration-300 group-hover:translate-x-[13px] group-hover:rotate-[5deg]" />}
+      {pages > 1 && <span aria-hidden className="pdf-sheet absolute inset-0 translate-x-[4px] translate-y-[2px] rotate-[1.4deg] transition-transform duration-300 group-hover:translate-x-[6px] group-hover:rotate-[2.4deg]" />}
+      <span className="pdf-cover relative block h-full transition-transform duration-300 group-hover:-translate-y-1">
+        <CoverImage id={id} size={size} />
+      </span>
+    </span>
+  );
+}
+
+/** Petit éventail des couvertures contenues dans un dossier. */
+function CoverFan({ docs }: { docs: PdfDoc[] }) {
+  const shown = docs.slice(0, 3);
+  const tilt = shown.length === 1 ? [0] : shown.length === 2 ? [-5, 5] : [-9, 0, 9];
+  return (
+    <span aria-hidden className="relative mr-1 block h-12 w-[52px] shrink-0">
+      {shown.map((d, i) => (
+        <span
+          key={d.id}
+          className="pdf-cover absolute bottom-0 left-1/2 block h-11 w-8 origin-bottom overflow-hidden rounded-[2px] transition-transform duration-300"
+          style={{ transform: `translateX(-50%) translateX(${tilt[i] * 1.1}px) rotate(${tilt[i]}deg)`, zIndex: i === 1 || shown.length === 1 ? 2 : 1 }}
+        >
+          <CoverImage id={d.id} size={d.size} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Début lisible d'une fiche : sans titres ni balisage Markdown. */
+function excerpt(md: string) {
+  return md
+    .split("\n")
+    .filter((l) => l.trim() && !/^\s*(#|:::|```|---|\|)/.test(l))
+    .join(" ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`>~]|\$+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 180);
+}
+
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n > 1 ? many : one}`;
 
 export function LibraryView(p: Props) {
   const [selected, setSelectedRaw] = useState<string | null>(null);
@@ -110,6 +179,15 @@ export function LibraryView(p: Props) {
   const noteIds = new Set(shownNotes.map((n) => n.id));
   const shownChats = p.chats.filter((c) => (c.pdf_id && pdfIds.has(c.pdf_id)) || (c.note_id && noteIds.has(c.note_id))).slice(0, 12);
   const current = folders.find((f) => f.id === selected) ?? null;
+  const folderContents = (id: string) => {
+    const ids = new Set<string>([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const f of folders) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) (ids.add(f.id), (grew = true));
+    }
+    return { pdfs: pdfs.filter((d) => d.folder_id && ids.has(d.folder_id)), notes: notes.filter((n) => n.folder_id && ids.has(n.folder_id)).length, sub: (children.get(id) ?? []).length };
+  };
+  const totalPages = shownPdfs.reduce((t, d) => t + (d.pages || 0), 0);
 
   const [photo, setPhoto] = useState<PhotoFlow | null>(null);
   const chapters = folders.filter((f) => f.kind === "chapitre");
@@ -380,7 +458,7 @@ export function LibraryView(p: Props) {
       {/* Arborescence */}
       <aside className={`flex w-full shrink-0 flex-col overflow-y-auto border-b border-white/5 bg-ink-950/40 md:max-h-none md:w-[270px] md:overflow-visible md:border-b-0 md:border-r ${treeOpen ? "max-h-[60dvh]" : ""}`}>
         <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-2 md:pt-4">
-          <span className="hidden text-xs font-semibold uppercase tracking-wider text-ink-400 md:inline">Bibliothèque</span>
+          <span className="hidden text-[13px] font-medium text-ink-400 md:inline">Dossiers</span>
           <button onClick={() => setTreeOpen((o) => !o)} className="flex min-h-10 min-w-0 items-center gap-2 text-[15px] text-ink-100 md:hidden">
             <FolderOpen size={17} className="shrink-0 text-claude" />
             <span className="truncate">{selected === UNFILED ? "Non classés" : breadcrumb.at(-1)?.name ?? "Tous les dossiers"}</span>
@@ -388,18 +466,13 @@ export function LibraryView(p: Props) {
               <ChevronDown size={16} />
             </motion.span>
           </button>
-          <div className={`flex gap-1 ${treeOpen ? "" : "max-md:hidden"}`}>
-            {KINDS.map((k) => (
-              <button
-                key={k.id}
-                onClick={() => setCreating({ parent: k.id === "annee" ? null : selected && selected !== UNFILED ? selected : null, kind: k.id })}
-                className="rounded-md px-1.5 py-1 text-[10px] text-ink-400 transition hover:bg-white/5 hover:text-ink-100 max-md:min-h-9 max-md:px-2 max-md:text-[12px]"
-                title={`Nouveau : ${k.label}`}
-              >
-                + {k.label.split(" ")[0]}
-              </button>
-            ))}
-          </div>
+          <button
+            onClick={() => setCreating({ parent: current?.id ?? null, kind: !current ? "annee" : current.kind === "annee" ? "ue" : "chapitre" })}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-400 transition hover:bg-white/5 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude max-md:min-h-9 ${treeOpen ? "" : "max-md:hidden"}`}
+            title={current ? `Nouveau dossier dans « ${current.name} »` : "Nouveau dossier"}
+          >
+            <FolderPlus size={14} /> Nouveau
+          </button>
         </div>
         <div className={`flex-1 overflow-y-auto px-2 pb-4 ${treeOpen ? "" : "max-md:hidden"}`}>
           <button
@@ -426,24 +499,31 @@ export function LibraryView(p: Props) {
       {/* Contenu */}
       <section className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-6xl 2xl:max-w-[1500px] px-4 py-4 md:px-8 md:py-7">
-          <div className="mb-5 flex flex-wrap items-center gap-3 md:mb-6">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-400">
-              <button onClick={() => setSelected(null)} className="hover:text-ink-100">
-                Bibliothèque
-              </button>
-              {selected === UNFILED && (
-                <>
-                  <ChevronRight size={13} /> <span className="text-ink-100">Non classés</span>
-                </>
-              )}
-              {breadcrumb.map((f) => (
-                <span key={f.id} className="flex items-center gap-1.5">
-                  <ChevronRight size={13} />
-                  <button onClick={() => setSelected(f.id)} className={f.id === selected ? "text-ink-100" : "hover:text-ink-100"}>
-                    {f.name}
+          <div className="mb-6 flex flex-wrap items-end gap-3 md:mb-8">
+            <div className="min-w-0 flex-1">
+              {selected !== null && (
+                <nav aria-label="Chemin" className="mb-1 flex min-w-0 items-center gap-1 text-[13px] text-ink-500">
+                  <button onClick={() => setSelected(null)} className="rounded hover:text-ink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
+                    Bibliothèque
                   </button>
-                </span>
-              ))}
+                  {breadcrumb.slice(0, -1).map((f) => (
+                    <span key={f.id} className="flex min-w-0 items-center gap-1">
+                      <ChevronRight size={12} className="shrink-0" />
+                      <button onClick={() => setSelected(f.id)} className="truncate rounded hover:text-ink-200">
+                        {f.name}
+                      </button>
+                    </span>
+                  ))}
+                </nav>
+              )}
+              <h1 className="truncate font-serif text-[26px] leading-tight text-ink-100 md:text-[30px]">
+                {selected === UNFILED ? "Non classés" : current?.name ?? "Bibliothèque"}
+              </h1>
+              <p className="mt-1.5 text-sm text-ink-400">
+                {shownPdfs.length + shownNotes.length === 0
+                  ? "Rien ici pour l'instant."
+                  : [plural(shownPdfs.length, "polycopié"), totalPages ? plural(totalPages, "page") : null, plural(shownNotes.length, "fiche")].filter(Boolean).join(" · ")}
+              </p>
             </div>
             <div className="flex flex-wrap gap-2 max-md:w-full">
             <motion.button
@@ -468,7 +548,7 @@ export function LibraryView(p: Props) {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={importDialog}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-100 max-md:min-h-11 max-md:flex-1"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-100 max-md:min-h-11 max-md:flex-1"
             >
               <Upload size={15} /> Importer des PDF
             </motion.button>
@@ -477,7 +557,7 @@ export function LibraryView(p: Props) {
 
           <AnimatePresence>
             {creating && (
-              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="glass mb-6 flex flex-wrap items-center gap-3 rounded-2xl p-3">
+              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="glass mb-6 flex flex-wrap items-center gap-3 rounded-xl p-3">
                 <FolderPlus size={17} className="text-claude" />
                 <select
                   value={creating.kind}
@@ -513,7 +593,7 @@ export function LibraryView(p: Props) {
           </AnimatePresence>
 
           {!recorder && resumable.length > 0 && (
-            <div className="glass mb-4 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">
+            <div className="glass mb-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm">
               <Mic size={15} className="shrink-0 text-claude" aria-hidden />
               <span className="min-w-0 flex-1 text-ink-200">
                 Cours enregistré le {new Date(resumable[0].created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} à transformer en cours
@@ -548,7 +628,7 @@ export function LibraryView(p: Props) {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className="glass mb-6 rounded-2xl p-4"
+                className="glass mb-6 rounded-xl p-4"
                 role="region"
                 aria-label="Cours en photos"
                 aria-live="polite"
@@ -654,36 +734,39 @@ export function LibraryView(p: Props) {
           )}
 
           {subfolders.length > 0 && (
-            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
               {subfolders.map((f) => (
                 <motion.button
                   key={f.id}
                   variants={item}
-                  whileHover={{ y: -3 }}
                   onClick={() => setSelected(f.id)}
-                  className="glass relative flex items-center gap-3 overflow-hidden rounded-2xl p-4 pl-5 text-left transition hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
+                  className="glass relative flex items-center gap-3 overflow-hidden rounded-xl p-3.5 text-left transition hover:border-white/20 hover:bg-ink-750 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
                 >
-                  <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-claude to-claude/30" />
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-claude/15 text-claude ring-1 ring-claude/20">
-                    <FolderIcon size={19} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink-100">{f.name}</span>
-                    <span className="text-[11px] text-ink-500">{KINDS.find((k) => k.id === f.kind)?.label ?? "Dossier"}</span>
-                  </span>
-                  {(() => {
-                    const n = pdfs.filter((d) => d.folder_id === f.id).length + notes.filter((x) => x.folder_id === f.id).length;
-                    return n > 0 ? <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[11px] tabular-nums text-ink-300">{n}</span> : null;
+                                    {(() => {
+                    const c = folderContents(f.id);
+                    const parts = [c.pdfs.length ? plural(c.pdfs.length, "polycopié") : null, c.notes ? plural(c.notes, "fiche") : null, !c.pdfs.length && c.sub ? plural(c.sub, "dossier") : null].filter(Boolean);
+                    return (
+                      <>
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-claude/12 text-claude">
+                          <FolderIcon size={18} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink-100">{f.name}</span>
+                          <span className="block truncate text-xs text-ink-500">{parts.length ? parts.join(" · ") : "Vide"}</span>
+                        </span>
+                        {c.pdfs.length > 0 && <CoverFan docs={c.pdfs} />}
+                      </>
+                    );
                   })()}
                 </motion.button>
               ))}
             </motion.div>
           )}
 
-          <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+          <h3 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-ink-300">
             <FileText size={13} /> Polycopiés
                 <span className="rounded-full bg-white/5 px-1.5 py-px text-[10px] tabular-nums text-ink-400">{shownPdfs.length}</span>
-                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
+                <span aria-hidden className="h-px flex-1 bg-white/6" />
           </h3>
           {shownPdfs.length === 0 ? (
             <button onClick={importDialog} className="mb-8 flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-ink-700 py-12 text-sm text-ink-500 transition hover:border-claude/60 hover:text-ink-300">
@@ -691,26 +774,26 @@ export function LibraryView(p: Props) {
               Glisse tes PDF ici, ou clique pour les choisir
             </button>
           ) : (
-            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5">
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
               {shownPdfs.map((d) => (
-                <motion.div key={d.id} variants={item} whileHover={{ y: -3 }} className="glass group flex flex-col overflow-hidden rounded-2xl transition hover:border-white/15">
-                  <button onClick={() => p.onOpenPdf(d.id)} className="flex flex-1 items-start gap-3.5 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-claude">
-                    <span className="page-thumb relative h-[68px] w-[52px] shrink-0 rounded-md shadow-lg shadow-black/40 transition group-hover:-rotate-2">
-                      <span className="absolute bottom-1.5 left-1.5 rounded bg-gradient-to-br from-red-400 to-claude px-1 text-[8px] font-bold leading-[14px] text-white">PDF</span>
+                <motion.div key={d.id} variants={item} className="glass group flex flex-col overflow-hidden rounded-xl transition hover:border-white/20">
+                  <button onClick={() => p.onOpenPdf(d.id)} className="flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-claude">
+                    <span className="relative block h-40 overflow-hidden border-b border-white/[0.06] bg-ink-850 pt-5">
+                      <PdfCover id={d.id} size={d.size} pages={d.pages} />
                     </span>
-                    <span className="min-w-0 pt-0.5">
-                      <span className="line-clamp-2 text-sm font-medium text-ink-100">{d.title}</span>
-                      <span className="mt-1 flex items-center gap-2 text-[11px] text-ink-500">
-                        {d.pages ? `${d.pages} p.` : "—"} · {formatSize(d.size)}
+                    <span className="block min-w-0 px-4 pb-3 pt-3">
+                      <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-100">{d.title}</span>
+                      <span className="mt-1.5 flex items-center gap-2 text-xs text-ink-400">
+                        {d.pages ? `${d.pages} pages` : "—"} · {formatSize(d.size)}
                         {d.indexed ? (
-                          <span className="rounded bg-saver/15 px-1.5 text-saver">indexé</span>
+                          <span className="inline-flex items-center gap-1 text-saver"><Check size={12} /> indexé</span>
                         ) : (
-                          <span className="rounded bg-ink-700 px-1.5">à indexer</span>
+                          <span className="text-ink-500">à indexer</span>
                         )}
                       </span>
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 border-t border-white/5 bg-black/15 px-3 py-2">
+                  <div className="flex items-center gap-1 border-t border-white/5 px-2.5 py-1.5">
                     <button onClick={() => p.onGenerate({ pdf: d })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-300 hover:bg-white/5 hover:text-fusion max-md:min-h-10 max-md:text-[13px]">
                       <Sparkles size={13} /> Générer
                     </button>
@@ -754,25 +837,23 @@ export function LibraryView(p: Props) {
 
           {shownNotes.length > 0 && (
             <>
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <h3 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-ink-300">
                 <NotebookPen size={13} /> Fiches
                 <span className="rounded-full bg-white/5 px-1.5 py-px text-[10px] tabular-nums text-ink-400">{shownNotes.length}</span>
-                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
+                <span aria-hidden className="h-px flex-1 bg-white/6" />
               </h3>
-              <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+              <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
                 {shownNotes.map((n) => (
-                  <motion.button key={n.id} variants={item} whileHover={{ y: -3 }} onClick={() => p.onOpenNote(n)} className="glass relative flex items-center gap-3 overflow-hidden rounded-2xl p-4 pl-5 text-left transition hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
-                    <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-fusion to-fusion/30" />
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion ring-1 ring-fusion/20">
-                      {n.format === "pieges" ? <ListChecks size={18} /> : <BookMarked size={18} />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-ink-100">{n.title}</span>
-                      <span className="text-[11px] text-ink-500">
-                        {{ synthese: "Fiche synthétique", complet: "Cours complet", pieges: "Fiche réflexe / pièges" }[n.format] ?? "Fiche"} ·{" "}
-                        {new Date(n.updated_at).toLocaleDateString("fr-FR")}
+                  <motion.button key={n.id} variants={item} onClick={() => p.onOpenNote(n)} className="glass group flex flex-col gap-2 rounded-xl p-4 text-left transition hover:border-white/20 hover:bg-ink-750 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
+                    <span className="flex items-center gap-2 text-xs text-ink-500">
+                      <span className="grid h-6 w-6 place-items-center rounded-md bg-fusion/12 text-fusion">
+                        {n.format === "pieges" ? <ListChecks size={13} /> : <BookMarked size={13} />}
                       </span>
+                      {{ synthese: "Fiche synthétique", complet: "Cours complet", pieges: "Fiche réflexe / pièges" }[n.format] ?? "Fiche"}
+                      <span className="ml-auto tabular-nums">{new Date(n.updated_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
                     </span>
+                    <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-100">{n.title}</span>
+                    {excerpt(n.content) && <span className="line-clamp-3 font-serif text-[13.5px] leading-relaxed text-ink-400">{excerpt(n.content)}</span>}
                   </motion.button>
                 ))}
               </motion.div>
@@ -781,9 +862,9 @@ export function LibraryView(p: Props) {
 
           {shownChats.length > 0 && (
             <>
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <h3 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-ink-300">
                 <MessageSquare size={13} /> Discussions liées
-                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
+                <span aria-hidden className="h-px flex-1 bg-white/6" />
               </h3>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
                 {shownChats.map((c) => (
@@ -804,7 +885,7 @@ export function LibraryView(p: Props) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-3xl border-2 border-dashed border-claude bg-ink-950/80 backdrop-blur-sm"
+            className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-claude bg-ink-950/80 backdrop-blur-sm"
           >
             <motion.div animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 1.6 }} className="flex flex-col items-center gap-3 text-ink-100">
               <Upload size={36} className="text-claude" />

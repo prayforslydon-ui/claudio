@@ -20,7 +20,7 @@ function CompactionDivider({ chat }: { chat: ChatSummary }) {
     <div className="my-2">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="group flex w-full items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-ink-500"
+        className="group flex w-full items-center gap-3 text-[11px] font-medium text-ink-500"
       >
         <span className="h-px flex-1 bg-ink-700" />
         <FoldVertical size={13} />

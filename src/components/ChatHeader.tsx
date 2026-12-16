@@ -138,14 +138,14 @@ function CostMeter({ stats, settings }: { stats: ChatStats | null; settings: Set
       </button>
       {open && s && (
         <div className="absolute right-0 top-full z-30 mt-2 w-[300px] animate-fade-in rounded-xl border border-ink-700 bg-ink-850 p-4 text-xs shadow-2xl shadow-black/40">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-500">Session ({s.calls} appels)</div>
+          <div className="mb-1 text-[11px] font-medium text-ink-500">Session ({s.calls} appels)</div>
           <Row label="Entrée (plein tarif)" value={formatTokens(s.input_tokens)} />
           <Row label="Entrée lue du cache" value={formatTokens(s.cache_read_tokens)} />
           <Row label="Écrite en cache" value={formatTokens(s.cache_write_tokens)} />
           <Row label="Sortie" value={formatTokens(s.output_tokens)} />
           <Row label="Coût estimé" value={formatMoney(s.cost_usd, settings)} />
           <div className="my-3 border-t border-ink-700" />
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-500">Tokens économisés</div>
+          <div className="mb-1 text-[11px] font-medium text-ink-500">Tokens économisés</div>
           <Row label="Prompt caching" value={formatTokens(s.saved_cache_tokens)} accent />
           <Row label="Compresseur (logs, diffs…)" value={formatTokens(s.saved_rtk_tokens)} accent />
           <Row label="Hors-contexte FTS5" value={formatTokens(s.saved_fts_tokens)} accent />

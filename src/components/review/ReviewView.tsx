@@ -25,6 +25,38 @@ interface Props {
   onDueChanged: () => void;
 }
 
+/** Texte à trous affiché dans la liste : la réponse surlignée à la place de {{…}}. */
+function clozeInline(text: string) {
+  return text.split(/\{\{(.+?)\}\}/g).map((part, i) => (i % 2 ? <span key={i} className="cloze-chip">{part}</span> : part));
+}
+
+/** Répartition du paquet : à réviser, nouvelles, planifiées (une couleur par état, légende écrite). */
+function DeckBar({ due, fresh, total }: { due: number; fresh: number; total: number }) {
+  const later = Math.max(0, total - due - fresh);
+  const parts = [
+    { n: due, label: "à réviser", cls: "bg-claude" },
+    { n: fresh, label: "nouvelles", cls: "bg-gemini" },
+    { n: later, label: "planifiées", cls: "bg-ink-500" },
+  ].filter((x) => x.n > 0);
+  return (
+    <div className="mt-4 max-w-md">
+      <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={parts.map((x) => `${x.n} ${x.label}`).join(", ")}>
+        {parts.map((x) => (
+          <motion.span key={x.label} initial={{ flexGrow: 0 }} animate={{ flexGrow: x.n }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className={`${x.cls} basis-0 first:rounded-l-full last:rounded-r-full`} />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
+        {parts.map((x) => (
+          <span key={x.label} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className={`h-2 w-2 rounded-sm ${x.cls}`} />
+            <span className="tabular-nums text-ink-200">{x.n}</span> {x.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToast, onDueChanged }: Props) {
   const [tab, setTab] = useState<Tab>("cards");
   const [cards, setCards] = useState<Card[]>([]);
@@ -212,14 +244,15 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
                 })}
               </aside>
               <section className="min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6">
-                <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-3xl p-6 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:p-5">
+                <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-xl p-6 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:p-5">
                   <div className="flex-1">
                     <h2 className="font-serif text-2xl">{deckName}</h2>
                     <p className="mt-1 text-sm text-ink-400">
                       <b className="text-claude">{current.due}</b> à réviser · <b className="text-gemini">{Math.min(current.fresh, 30)}</b> nouvelles aujourd'hui · {current.total} au total
                     </p>
+                    {current.total > 0 && <DeckBar due={current.due} fresh={current.fresh} total={current.total} />}
                   </div>
-                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={start} className="inline-flex items-center justify-center gap-2 max-md:min-h-12 rounded-2xl bg-gradient-to-r from-claude to-fusion px-6 py-3 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
+                  <motion.button whileTap={{ scale: 0.97 }} onClick={start} className="inline-flex items-center justify-center gap-2 max-md:min-h-12 rounded-xl bg-claude px-6 py-3 text-sm font-semibold text-ink-950 transition hover:brightness-110">
                     <Play size={16} fill="currentColor" /> Commencer
                   </motion.button>
                 </motion.div>
@@ -265,7 +298,7 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
 
                 <div className="space-y-1.5">
                   {shownCards.slice(0, 300).map((c) => (
-                    <div key={c.id} className="group flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.015] px-4 py-2.5 text-sm">
+                    <div key={c.id} className="group flex items-start gap-3 rounded-xl border border-white/[0.06] bg-ink-850 px-4 py-3 text-sm transition hover:border-white/12 hover:bg-ink-800">
                       {editing === c.id ? (
                         <div className="flex-1 space-y-2">
                           <textarea value={draft.front} onChange={(e) => setDraft({ ...draft, front: e.target.value })} className="h-14 w-full resize-none rounded-lg bg-ink-900 p-2 text-sm outline-none" />
@@ -273,12 +306,16 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
                         </div>
                       ) : (
                         <div className="min-w-0 flex-1">
-                          <p className="text-ink-100">{c.front}</p>
+                          <p className="leading-relaxed text-ink-100">{clozeInline(c.front)}</p>
                           {c.back && <p className="mt-0.5 text-[13px] text-ink-400">{c.back}</p>}
                         </div>
                       )}
-                      <span className="shrink-0 pt-0.5 text-[11px] text-ink-500">
-                        {c.state === 0 ? "nouvelle" : c.due <= now ? "à réviser" : `dans ${formatInterval(c.due - now)}`}
+                      <span className="flex shrink-0 items-center gap-1.5 pt-0.5 text-[11px] text-ink-500">
+                        {c.page != null && <span className="tabular-nums">p. {c.page}</span>}
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${c.state === 0 ? "bg-gemini/10 text-gemini" : c.due <= now ? "bg-claude/12 text-claude" : "bg-white/[0.04] text-ink-400"}`}>
+                          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+                          {c.state === 0 ? "nouvelle" : c.due <= now ? "à réviser" : `dans ${formatInterval(c.due - now)}`}
+                        </span>
                       </span>
                       {editing === c.id ? (
                         <>
@@ -418,7 +455,7 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
                 <p className="py-16 text-center text-sm text-ink-500">Aucune question ratée à revoir. Bravo ! 🎯</p>
               ) : (
                 <>
-                  <div className="glass mb-5 flex items-center gap-4 rounded-3xl p-5">
+                  <div className="glass mb-5 flex items-center gap-4 rounded-2xl p-5">
                     <p className="flex-1 text-sm text-ink-300">
                       <b className="text-ink-100">{missed.length}</b> question{missed.length > 1 ? "s" : ""} dont ta dernière réponse n'était pas parfaite.
                     </p>

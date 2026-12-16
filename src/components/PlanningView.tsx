@@ -283,7 +283,7 @@ export function PlanningView({ folders, onToast }: Props) {
                 whileTap={{ scale: 0.97 }}
                 onClick={generate}
                 disabled={generating || upcoming.length === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-claude via-fusion to-gemini py-2.5 text-sm font-semibold text-ink-950 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-claude py-2.5 text-sm font-semibold text-ink-950 disabled:opacity-50"
               >
                 {generating ? <LogoPulse size={16} /> : <Sparkles size={15} />}
                 {generating ? "L'IA prépare ton planning…" : sessions.some((s) => s.source === "ia" && s.date >= today) ? "Regénérer mon planning" : "Générer mon planning"}

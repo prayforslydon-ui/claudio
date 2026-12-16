@@ -706,7 +706,7 @@ export function PdfViewer(p: Props) {
             <span>{Math.round(indexing * 100)} %</span>
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-ink-800">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-claude via-fusion to-gemini" animate={{ width: `${indexing * 100}%` }} />
+            <motion.div className="h-full rounded-full bg-claude" animate={{ width: `${indexing * 100}%` }} />
           </div>
         </div>
       )}

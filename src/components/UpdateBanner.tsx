@@ -123,7 +123,7 @@ export function UpdateBanner({ onToast }: { onToast: (msg: string, kind?: "error
                 <Loader2 size={12} className="animate-spin" /> Téléchargement… {Math.round(progress * 100)} %
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-ink-800">
-                <motion.div className="h-full bg-gradient-to-r from-claude to-gemini" animate={{ width: `${progress * 100}%` }} />
+                <motion.div className="h-full bg-claude" animate={{ width: `${progress * 100}%` }} />
               </div>
             </div>
           )}

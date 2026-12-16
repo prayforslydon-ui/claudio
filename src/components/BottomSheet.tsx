@@ -23,7 +23,7 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
             <div className="flex shrink-0 justify-center pb-1 pt-3">
               <span className="h-1.5 w-10 rounded-full bg-ink-600" />
             </div>
-            {title && <div className="shrink-0 px-5 pb-2 pt-1 text-[13px] font-semibold uppercase tracking-wider text-ink-400">{title}</div>}
+            {title && <div className="shrink-0 px-5 pb-2 pt-1 text-[13px] font-medium text-ink-400">{title}</div>}
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" onPointerDownCapture={(e) => e.stopPropagation()}>
               {children}
             </div>

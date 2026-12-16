@@ -250,7 +250,7 @@ export function ExerciseRunner({ set: initial, onExit, onOpenPage, onToast, onCh
                 whileTap={{ scale: 0.97 }}
                 onClick={() => (answered < exercises.length ? setConfirm(true) : submit())}
                 disabled={answered === 0}
-                className="ml-auto inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-claude via-fusion to-gemini px-5 py-2.5 text-sm font-semibold text-ink-950 disabled:opacity-40"
+                className="ml-auto inline-flex items-center gap-2 rounded-xl bg-claude px-5 py-2.5 text-sm font-semibold text-ink-950 disabled:opacity-40"
               >
                 <Send size={15} /> Envoyer pour correction
               </motion.button>
@@ -280,7 +280,7 @@ export function ExerciseRunner({ set: initial, onExit, onOpenPage, onToast, onCh
               ref={correctionRef}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              className="overflow-hidden rounded-3xl border border-fusion/30 bg-gradient-to-b from-fusion/[0.07] to-transparent"
+              className="overflow-hidden rounded-2xl border border-fusion/30 bg-gradient-to-b from-fusion/[0.07] to-transparent"
             >
               <div className="flex items-center gap-3 border-b border-fusion/20 px-5 py-4">
                 <span className="grid h-9 w-9 place-items-center rounded-xl bg-fusion/20 text-fusion">
