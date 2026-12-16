@@ -425,7 +425,7 @@ export function LibraryView(p: Props) {
 
       {/* Contenu */}
       <section className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-4 py-4 md:px-8 md:py-7">
+        <div className="mx-auto max-w-6xl 2xl:max-w-[1500px] px-4 py-4 md:px-8 md:py-7">
           <div className="mb-5 flex flex-wrap items-center gap-3 md:mb-6">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-400">
               <button onClick={() => setSelected(null)} className="hover:text-ink-100">
@@ -661,22 +661,29 @@ export function LibraryView(p: Props) {
                   variants={item}
                   whileHover={{ y: -3 }}
                   onClick={() => setSelected(f.id)}
-                  className="glass flex items-center gap-3 rounded-2xl p-4 text-left transition hover:border-white/15"
+                  className="glass relative flex items-center gap-3 overflow-hidden rounded-2xl p-4 pl-5 text-left transition hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
                 >
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-claude/15 text-claude">
-                    <FolderIcon size={18} />
+                  <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-claude to-claude/30" />
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-claude/15 text-claude ring-1 ring-claude/20">
+                    <FolderIcon size={19} />
                   </span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-ink-100">{f.name}</span>
                     <span className="text-[11px] text-ink-500">{KINDS.find((k) => k.id === f.kind)?.label ?? "Dossier"}</span>
                   </span>
+                  {(() => {
+                    const n = pdfs.filter((d) => d.folder_id === f.id).length + notes.filter((x) => x.folder_id === f.id).length;
+                    return n > 0 ? <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[11px] tabular-nums text-ink-300">{n}</span> : null;
+                  })()}
                 </motion.button>
               ))}
             </motion.div>
           )}
 
           <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
-            <FileText size={13} /> Polycopiés ({shownPdfs.length})
+            <FileText size={13} /> Polycopiés
+                <span className="rounded-full bg-white/5 px-1.5 py-px text-[10px] tabular-nums text-ink-400">{shownPdfs.length}</span>
+                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
           </h3>
           {shownPdfs.length === 0 ? (
             <button onClick={importDialog} className="mb-8 flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-ink-700 py-12 text-sm text-ink-500 transition hover:border-claude/60 hover:text-ink-300">
@@ -684,12 +691,14 @@ export function LibraryView(p: Props) {
               Glisse tes PDF ici, ou clique pour les choisir
             </button>
           ) : (
-            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5">
               {shownPdfs.map((d) => (
-                <motion.div key={d.id} variants={item} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4 transition hover:border-white/15">
-                  <button onClick={() => p.onOpenPdf(d.id)} className="flex items-start gap-3 text-left">
-                    <span className="grid h-12 w-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-red-400/80 to-claude text-[9px] font-bold text-white shadow-md">PDF</span>
-                    <span className="min-w-0">
+                <motion.div key={d.id} variants={item} whileHover={{ y: -3 }} className="glass group flex flex-col overflow-hidden rounded-2xl transition hover:border-white/15">
+                  <button onClick={() => p.onOpenPdf(d.id)} className="flex flex-1 items-start gap-3.5 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-claude">
+                    <span className="page-thumb relative h-[68px] w-[52px] shrink-0 rounded-md shadow-lg shadow-black/40 transition group-hover:-rotate-2">
+                      <span className="absolute bottom-1.5 left-1.5 rounded bg-gradient-to-br from-red-400 to-claude px-1 text-[8px] font-bold leading-[14px] text-white">PDF</span>
+                    </span>
+                    <span className="min-w-0 pt-0.5">
                       <span className="line-clamp-2 text-sm font-medium text-ink-100">{d.title}</span>
                       <span className="mt-1 flex items-center gap-2 text-[11px] text-ink-500">
                         {d.pages ? `${d.pages} p.` : "—"} · {formatSize(d.size)}
@@ -701,7 +710,7 @@ export function LibraryView(p: Props) {
                       </span>
                     </span>
                   </button>
-                  <div className="mt-3 flex items-center gap-1 border-t border-white/5 pt-3">
+                  <div className="flex items-center gap-1 border-t border-white/5 bg-black/15 px-3 py-2">
                     <button onClick={() => p.onGenerate({ pdf: d })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-300 hover:bg-white/5 hover:text-fusion max-md:min-h-10 max-md:text-[13px]">
                       <Sparkles size={13} /> Générer
                     </button>
@@ -746,12 +755,15 @@ export function LibraryView(p: Props) {
           {shownNotes.length > 0 && (
             <>
               <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
-                <NotebookPen size={13} /> Fiches ({shownNotes.length})
+                <NotebookPen size={13} /> Fiches
+                <span className="rounded-full bg-white/5 px-1.5 py-px text-[10px] tabular-nums text-ink-400">{shownNotes.length}</span>
+                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
               </h3>
               <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
                 {shownNotes.map((n) => (
-                  <motion.button key={n.id} variants={item} whileHover={{ y: -3 }} onClick={() => p.onOpenNote(n)} className="glass flex items-center gap-3 rounded-2xl p-4 text-left transition hover:border-white/15">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion">
+                  <motion.button key={n.id} variants={item} whileHover={{ y: -3 }} onClick={() => p.onOpenNote(n)} className="glass relative flex items-center gap-3 overflow-hidden rounded-2xl p-4 pl-5 text-left transition hover:border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
+                    <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-fusion to-fusion/30" />
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion ring-1 ring-fusion/20">
                       {n.format === "pieges" ? <ListChecks size={18} /> : <BookMarked size={18} />}
                     </span>
                     <span className="min-w-0">
@@ -771,10 +783,11 @@ export function LibraryView(p: Props) {
             <>
               <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500">
                 <MessageSquare size={13} /> Discussions liées
+                <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-white/8 to-transparent" />
               </h3>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
                 {shownChats.map((c) => (
-                  <button key={c.id} onClick={() => p.onOpenChat(c)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-300 transition hover:bg-white/5 hover:text-ink-100">
+                  <button key={c.id} onClick={() => p.onOpenChat(c)} className="flex items-center gap-2.5 rounded-xl border border-white/5 bg-ink-850/70 px-3.5 py-2.5 text-left text-sm text-ink-300 transition hover:border-white/12 hover:bg-ink-800 hover:text-ink-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
                     <MessageSquare size={14} className="shrink-0 text-ink-500" />
                     <span className="truncate">{c.title}</span>
                   </button>

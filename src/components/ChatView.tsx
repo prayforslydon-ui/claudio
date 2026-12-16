@@ -60,7 +60,7 @@ export function ChatView(p: Props) {
       }}
       className="flex-1 overflow-y-auto"
     >
-      <div className={`mx-auto flex flex-col gap-10 px-4 pb-6 pt-5 md:px-6 md:pb-10 md:pt-8 ${p.mode === "fusion" ? "max-w-3xl" : "max-w-6xl"}`}>
+      <div className={`mx-auto flex flex-col gap-10 px-4 pb-6 pt-5 md:px-6 md:pb-10 md:pt-8 ${p.mode === "fusion" ? "max-w-3xl 2xl:max-w-4xl" : "max-w-6xl 2xl:max-w-[1500px]"}`}>
         {p.exchanges.map((ex) => (
           <div key={ex.id} className="flex flex-col gap-6">
             <div className={upto && ex.createdAt <= upto ? "opacity-55 transition hover:opacity-100" : undefined}>

@@ -146,10 +146,34 @@ body {
 .ambient span:nth-child(3) { left: 30vw; top: 35vh; width: 35vw; height: 35vw; background: var(--color-fusion); opacity: 0.07; animation: var(--animate-float-b); animation-delay: -9s; }
 
 .glass {
-  background: color-mix(in srgb, var(--color-ink-850) 72%, transparent);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 55%),
+    color-mix(in srgb, var(--color-ink-850) 92%, transparent);
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border: 1px solid rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 10px 28px -14px rgb(0 0 0 / 0.6);
+}
+
+/* Grands écrans (≥ 2000 px de large) : tout grandit un peu, sinon le texte devient minuscule. */
+@media (min-width: 2000px) { html { font-size: 17px; } }
+@media (min-width: 2400px) { html { font-size: 18px; } }
+
+/* Miniature de page (cartes de polycopiés) : feuille, lignes de texte, coin plié. */
+.page-thumb {
+  position: relative;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 6px, rgb(255 255 255 / 0.09) 6px 7px) 7px 14px / calc(100% - 14px) calc(100% - 22px) no-repeat,
+    linear-gradient(160deg, var(--color-ink-700), var(--color-ink-800));
+  border: 1px solid rgb(255 255 255 / 0.09);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.page-thumb::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px;
+  background: linear-gradient(225deg, transparent 50%, rgb(255 255 255 / 0.18) 50%);
 }
 
 /* Bordure animée « en réflexion » (barre de saisie pendant la génération). */

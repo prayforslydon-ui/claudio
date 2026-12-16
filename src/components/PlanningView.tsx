@@ -158,7 +158,7 @@ export function PlanningView({ folders, onToast }: Props) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-6xl gap-5 px-4 py-5 md:grid-cols-[340px_1fr] md:px-6">
+        <div className="mx-auto grid max-w-6xl 2xl:max-w-[1500px] gap-5 px-4 py-5 md:grid-cols-[340px_1fr] md:px-6">
           {/* Colonne gauche : Pomodoro, examens, générateur */}
           <div className="space-y-5">
             <PomodoroCard />

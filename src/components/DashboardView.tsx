@@ -67,7 +67,7 @@ export function DashboardView({ settings, onReview, onToast }: { settings: Setti
 
   return (
     <div className="min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
+      <div className="mx-auto max-w-6xl 2xl:max-w-[1500px] px-4 py-5 md:px-8 md:py-8">
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-5 flex flex-wrap items-end gap-4 md:mb-7">
           <div className="min-w-0 flex-1">
             <h1 className="font-serif text-2xl md:text-3xl">Tableau de bord</h1>
