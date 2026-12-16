@@ -466,6 +466,16 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
                     <input className={input} list="gemini-models" value={draft.gemini_model} onChange={(e) => set("gemini_model", e.target.value)} />
                   </Field>
                 </div>
+                <Field
+                  label="Moteur de dictée (enregistreur de cours)"
+                  hint="Tourne sur ce PC, sans IA en ligne. « Rapide » suit mieux le direct sur un PC modeste ; Claudio y bascule seul si besoin."
+                >
+                  <Segmented<"small" | "base">
+                    value={draft.transcribe_model}
+                    options={[{ id: "small", label: "Précis" }, { id: "base", label: "Rapide" }]}
+                    onChange={(v) => set("transcribe_model", v)}
+                  />
+                </Field>
                 <Field label="Modèle du « Raisonnement lourd »" hint="Activé en un clic dans la barre de saisie pour les cas complexes, la LCA, la physiopathologie poussée.">
                   <input className={input} list="claude-models" value={draft.heavy_model} onChange={(e) => set("heavy_model", e.target.value)} />
                 </Field>

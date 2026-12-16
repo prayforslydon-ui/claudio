@@ -74,6 +74,11 @@ jobs:
           echo "--- Vérification ---"
           grep -n usesCleartextTraffic "$GRADLE" "$MANIFEST"
           grep -q 'android:usesCleartextTraffic="true"' "$MANIFEST"
+          # Micro de l'enregistreur de cours (la WebView demande aussi la permission à l'exécution).
+          for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+            grep -q "android.permission.$perm" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$perm\" />\n    <application#" "$MANIFEST"
+          done
+          grep -q "android.permission.RECORD_AUDIO" "$MANIFEST"
           # Android 17 bloque le réseau local des apps qui ciblent l'API 37 sans ACCESS_LOCAL_NETWORK :
           # en ciblant l'API 36, l'app garde l'accès implicite au réseau local (connexion au PC).
           sed -i -E 's/targetSdk *= *[0-9]+/targetSdk = 36/' "$GRADLE"
@@ -83,6 +88,13 @@ jobs:
       - name: Compilation
         working-directory: mobile
         run: npx tauri android build --apk --target aarch64 armv7 x86_64 --ci
+
+      # Le micro de l'enregistreur exige que la WebView accorde la capture audio (onPermissionRequest).
+      - name: Vérification de la capture audio dans la WebView
+        working-directory: mobile
+        run: |
+          out=$(grep -rn "RESOURCE_AUDIO_CAPTURE\|RECORD_AUDIO" src-tauri/gen/android "$HOME/.cargo/registry/src" --include=*.kt --include=*.java 2>/dev/null | head -5)
+          if [ -n "$out" ]; then echo "$out"; else echo "::warning::Aucune gestion de RESOURCE_AUDIO_CAPTURE trouvée : le micro risque d'être refusé dans l'APK."; fi
 
       - name: Signature
         env:

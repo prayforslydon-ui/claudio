@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>La caméra sert uniquement à scanner le QR code affiché par Claudio sur ton PC.</string>
+	<string>La caméra sert à scanner le QR code affiché par Claudio sur ton PC et à photographier tes cours.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Claudio enregistre le cours de ton professeur pour le transcrire.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Claudio se connecte à ton PC sur le Wi-Fi pour utiliser ses IA et tes cours.</string>
 	<key>NSAppTransportSecurity</key>

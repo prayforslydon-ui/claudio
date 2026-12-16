@@ -487,3 +487,13 @@ export interface PomodoroStats {
   streak_days: number;
   by_day: [string, number][];
 }
+
+/** Transcription d'un cours oral, gardée sur le PC jusqu'à la création du cours. */
+export interface Recording {
+  id: string;
+  created_at: number;
+  title: string | null;
+  transcript: string;
+  status: "recording" | "done";
+  last_seq: number;
+}

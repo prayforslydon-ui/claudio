@@ -8,6 +8,7 @@ import type {
   Folder,
   GenSource,
   ImageData,
+  Recording,
   Library,
   MissedQuestion,
   Note,
@@ -170,6 +171,17 @@ export const api = {
   /** Photos de cours manuscrit (dans l'ordre de prise) → chapitre détecté + cours réécrit en Markdown. */
   photosToCourse: (images: ImageData[], chapters: string[]) =>
     invoke<{ chapter: string; title?: string; markdown: string }>("photos_to_course", { images, chapters }),
+  // Enregistreur de cours (dictée Whisper locale sur le PC)
+  transcribeModelStatus: () => invoke<{ small: boolean; base: boolean; active: "small" | "base" }>("transcribe_model_status"),
+  transcribeModelDownload: (name: "small" | "base") => invoke<void>("transcribe_model_download", { name }),
+  recordingStart: (id: string) => invoke<void>("recording_start", { id }),
+  recordingChunk: (id: string, seq: number, pcm: string) => invoke<{ text: string; behind: number }>("recording_chunk", { id, seq, pcm }),
+  recordingFinish: (id: string) => invoke<void>("recording_finish", { id }),
+  recordingList: () => invoke<Recording[]>("recording_list"),
+  recordingUpdate: (id: string, transcript: string) => invoke<void>("recording_update", { id, transcript }),
+  recordingDelete: (id: string) => invoke<void>("recording_delete", { id }),
+  lectureToCourse: (id: string, transcript: string, chapters: string[]) =>
+    invoke<{ chapter: string; title?: string; markdown: string }>("lecture_to_course", { id, transcript, chapters }),
 };
 
 export function errorMessage(e: unknown): string {

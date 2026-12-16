@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isRemote } from "../lib/bridge";
@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   BookMarked,
   Camera,
+  Mic,
   Check,
   ChevronDown,
   ChevronRight,
@@ -26,7 +27,9 @@ import {
 import { api, errorMessage } from "../lib/api";
 import { extractPdfPagesFromBytes, readDroppedFile } from "../lib/extract";
 import { LogoPulse } from "./Greeting";
-import type { ChatSummary, Folder, ImageData, Library, Note, PdfDoc } from "../lib/types";
+import { RecorderPanel } from "./RecorderPanel";
+import { pendingRecordingIds } from "../lib/recorder";
+import type { ChatSummary, Folder, ImageData, Library, Note, PdfDoc, Recording } from "../lib/types";
 
 const KINDS: { id: string; label: string; hint: string }[] = [
   { id: "annee", label: "Année / Semestre", hint: "ex. DFASM1 — S1" },
@@ -54,7 +57,7 @@ const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 /** Photos de cours manuscrit → chapitre détecté (à confirmer) → PDF réécrit rangé dans le chapitre. */
 type PhotoFlow =
   | { step: "reading"; count: number }
-  | { step: "confirm"; target: string; newName: string; title: string; markdown: string; error?: string }
+  | { step: "confirm"; target: string; newName: string; title: string; markdown: string; error?: string; recordingId?: string }
   | { step: "saving" }
   | { step: "error"; images: ImageData[]; message: string };
 
@@ -109,13 +112,31 @@ export function LibraryView(p: Props) {
   const [photo, setPhoto] = useState<PhotoFlow | null>(null);
   const chapters = folders.filter((f) => f.kind === "chapitre");
 
+  /** Résultat de l'IA (photos ou cours oral) → confirmation du chapitre avant de ranger. */
+  const confirmCourse = (r: { chapter: string; title?: string; markdown: string }, recordingId?: string) => {
+    const name = (r.chapter ?? "").trim();
+    const match = chapters.find((c) => norm(c.name) === norm(name));
+    setPhoto({ step: "confirm", target: match?.id ?? NEW_CHAPTER, newName: name, title: r.title?.trim() || name, markdown: r.markdown, recordingId });
+  };
+
+  // Enregistreur de cours : transcriptions à finir (texte sur le PC ou passages restés sur l'appareil).
+  const [recorder, setRecorder] = useState<Recording | "new" | null>(null);
+  const [resumable, setResumable] = useState<Recording[]>([]);
+  const refreshResumable = () =>
+    Promise.all([api.recordingList().catch(() => [] as Recording[]), pendingRecordingIds().catch(() => [] as string[])]).then(([list, ids]) => {
+      const extra = ids
+        .filter((id) => !list.some((r) => r.id === id))
+        .map((id): Recording => ({ id, created_at: Date.now(), title: null, transcript: "", status: "recording", last_seq: -1 }));
+      setResumable([...extra, ...list]);
+    });
+  useEffect(() => {
+    refreshResumable();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const readPhotos = async (images: ImageData[]) => {
     setPhoto({ step: "reading", count: images.length });
     try {
-      const r = await api.photosToCourse(images, chapters.map((c) => c.name));
-      const name = (r.chapter ?? "").trim();
-      const match = chapters.find((c) => norm(c.name) === norm(name));
-      setPhoto({ step: "confirm", target: match?.id ?? NEW_CHAPTER, newName: name, title: r.title?.trim() || name, markdown: r.markdown });
+      confirmCourse(await api.photosToCourse(images, chapters.map((c) => c.name)));
     } catch (e) {
       setPhoto({ step: "error", images, message: errorMessage(e) });
     }
@@ -160,6 +181,8 @@ export function LibraryView(p: Props) {
       const { buildNotePdf } = await import("../lib/notePdf");
       const doc = await api.importPdfBytes(`${name}.pdf`, await buildNotePdf(name, prev.markdown), folderId);
       setPhoto(null);
+      if (prev.recordingId) await api.recordingDelete(prev.recordingId).catch(() => {});
+      refreshResumable();
       await p.onRefresh();
       setSelected(folderId);
       p.onToast("Cours réécrit et rangé dans son chapitre.", "info");
@@ -420,7 +443,7 @@ export function LibraryView(p: Props) {
                 </span>
               ))}
             </div>
-            <div className="flex gap-2 max-md:w-full">
+            <div className="flex flex-wrap gap-2 max-md:w-full">
             <motion.button
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
@@ -429,6 +452,15 @@ export function LibraryView(p: Props) {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude disabled:opacity-50 max-md:min-h-11 max-md:flex-1"
             >
               <Camera size={15} /> Photos de cours
+            </motion.button>
+            <motion.button
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setRecorder("new")}
+              disabled={!!recorder}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude disabled:opacity-50 max-md:min-h-11 max-md:flex-1"
+            >
+              <Mic size={15} /> Enregistrer
             </motion.button>
             <motion.button
               whileHover={{ y: -1 }}
@@ -478,6 +510,35 @@ export function LibraryView(p: Props) {
             )}
           </AnimatePresence>
 
+          {!recorder && resumable.length > 0 && (
+            <div className="glass mb-4 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">
+              <Mic size={15} className="shrink-0 text-claude" aria-hidden />
+              <span className="min-w-0 flex-1 text-ink-200">
+                Cours enregistré le {new Date(resumable[0].created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} à transformer en cours
+                {resumable.length > 1 && <span className="text-ink-500"> (+{resumable.length - 1} autre{resumable.length > 2 ? "s" : ""})</span>}
+              </span>
+              <button onClick={() => setRecorder(resumable[0])} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
+                Reprendre
+              </button>
+            </div>
+          )}
+
+          {recorder && (
+            <RecorderPanel
+              key={recorder === "new" ? "new" : recorder.id}
+              chapters={chapters.map((c) => c.name)}
+              resume={recorder === "new" ? null : recorder}
+              onCourse={(course, recordingId) => {
+                setRecorder(null);
+                confirmCourse(course, recordingId);
+              }}
+              onClose={() => {
+                setRecorder(null);
+                refreshResumable();
+              }}
+            />
+          )}
+
           <AnimatePresence>
             {photo && (
               <motion.div
@@ -506,11 +567,11 @@ export function LibraryView(p: Props) {
                     <AlertTriangle size={17} className="shrink-0 text-red-300" />
                     <p className="min-w-0 flex-1 text-sm text-red-200">{photo.message}</p>
                     {photo.images.length > 0 && (
-                      <button onClick={() => readPhotos(photo.images)} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950 max-md:min-h-10">
+                      <button onClick={() => readPhotos(photo.images)} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
                         Réessayer
                       </button>
                     )}
-                    <button onClick={() => setPhoto(null)} className="rounded-lg px-3 py-1.5 text-sm text-ink-300 hover:bg-ink-700 max-md:min-h-10">
+                    <button onClick={() => setPhoto(null)} className="rounded-lg px-3 py-1.5 text-sm text-ink-300 hover:bg-ink-700 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
                       Fermer
                     </button>
                   </div>
@@ -548,6 +609,8 @@ export function LibraryView(p: Props) {
                         <label className="flex flex-col gap-1 text-xs text-ink-400">
                           Nom du chapitre
                           <input
+                            name="chapter"
+                            autoComplete="off"
                             value={photo.newName}
                             onChange={(e) => setPhoto({ ...photo, newName: e.target.value, error: undefined })}
                             className="rounded-lg bg-ink-900 px-3 py-2 text-sm text-ink-100 outline-none ring-1 ring-ink-700 focus:ring-claude"
@@ -557,6 +620,8 @@ export function LibraryView(p: Props) {
                       <label className="flex flex-col gap-1 text-xs text-ink-400 md:col-span-2">
                         Titre du PDF
                         <input
+                          name="title"
+                          autoComplete="off"
                           value={photo.title}
                           onChange={(e) => setPhoto({ ...photo, title: e.target.value })}
                           className="rounded-lg bg-ink-900 px-3 py-2 text-sm text-ink-100 outline-none ring-1 ring-ink-700 focus:ring-claude"
