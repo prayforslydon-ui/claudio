@@ -276,3 +276,30 @@ Chapitres existants :
 Réponds UNIQUEMENT avec ce JSON : {{"chapter": "…", "title": "…", "markdown": "…"}}"#
     )
 }
+
+/// Cours oral transcrit : chapitre et titre, d'après le début de la transcription (JSON).
+pub fn lecture_outline_prompt(chapters: &[String]) -> String {
+    let list = if chapters.is_empty() { "(aucun)".to_string() } else { chapters.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n") };
+    format!(
+        r#"Voici le début de la transcription automatique d'un cours oral (des mots peuvent être mal reconnus).
+Identifie le chapitre traité. S'il correspond à un chapitre de cette liste, reprends son nom EXACT ; sinon propose un nom court et clair.
+Chapitres existants :
+{list}
+Donne aussi un titre précis pour ce cours.
+Réponds UNIQUEMENT avec ce JSON : {{"chapter": "…", "title": "…"}}"#
+    )
+}
+
+/// Réécriture d'une partie d'un cours oral transcrit en cours Markdown structuré.
+pub fn lecture_part_prompt(part: usize, total: usize, title: &str) -> String {
+    let head = if part == 1 { format!("Commence par le titre « # {title} ».") } else { "Ne répète pas le titre principal : continue le cours avec des titres de section (##).".to_string() };
+    format!(
+        r#"Tu reçois la partie {part}/{total} de la transcription automatique d'un cours oral intitulé « {title} ».
+La dictée automatique fait des erreurs : corrige les mots mal reconnus d'après le contexte, en particulier les termes médicaux et scientifiques.
+Réécris cette partie en cours complet et bien organisé, en Markdown : titres, listes, tableaux si utile, formules en LaTeX.
+Garde tout ce qui a été enseigné, dans l'ordre, mais retire les hésitations, répétitions et digressions sans contenu.
+N'ajoute AUCUNE notion qui n'a pas été dite ; un passage incompréhensible est marqué « [inaudible] ».
+{head}
+Réponds uniquement avec le Markdown de cette partie."#
+    )
+}

@@ -32,6 +32,8 @@ thiserror = "2"
 axum = { version = "0.8", features = ["ws"] }
 # Lecture des .docx joints au chat (archive ZIP).
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Dictée locale (whisper.cpp), processeur seul : l'enregistreur de cours transcrit sans IA en ligne.
+whisper-rs = "~0.14"
 
 # keyring v3 n'active AUCUN backend par défaut (il utiliserait un stockage factice) :
 # on choisit explicitement le backend natif de chaque OS.

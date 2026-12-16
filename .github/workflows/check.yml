@@ -1,0 +1,36 @@
+# Vérification Windows à la demande (tests Rust + compilation), sans publier de version.
+name: Vérification PC
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ["src-tauri/**", ".github/workflows/check.yml"]
+
+jobs:
+  windows:
+    name: Windows (tests + build)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # L'interface compilée est embarquée dans le binaire : elle doit exister avant `cargo test`.
+      - name: Interface (tsc + vite)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Tests Rust
+        working-directory: src-tauri
+        run: cargo test

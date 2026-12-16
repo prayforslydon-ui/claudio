@@ -30,7 +30,7 @@ use tokio::sync::{broadcast, oneshot};
 use crate::error::{AppError, AppResult};
 use crate::settings::{self, Settings};
 use crate::state::AppState;
-use crate::{commands as c, exercises as x, highlights as h, library, study as s};
+use crate::{commands as c, exercises as x, highlights as h, library, study as s, transcribe as t};
 
 /// Événements relayés aux téléphones.
 const FORWARDED: &[&str] = &[
@@ -44,6 +44,10 @@ const FORWARDED: &[&str] = &[
     "claudio:gen",
     "claudio:gen-done",
     "claudio:hl-progress",
+    "claudio:transcript",
+    "claudio:model-progress",
+    "claudio:transcribe-downgrade",
+    "claudio:course-progress",
 ];
 
 /// Message interne : demande aux téléphones connectés de se déconnecter (arrêt, nouveau jeton).
@@ -535,6 +539,16 @@ async fn dispatch(app: &AppHandle, cmd: &str, a: Value) -> Result<Value, String>
         "generate_flashcards" => out(s::generate_flashcards(app.clone(), arg(&a, "source")?, arg(&a, "count")?).await),
         "card_from_selection" => out(s::card_from_selection(app.clone(), arg(&a, "text")?, arg(&a, "page")?, arg(&a, "pdfId")?).await),
         "generate_quiz" => out(s::generate_quiz(app.clone(), arg(&a, "source")?, arg(&a, "kind")?, arg(&a, "count")?).await),
+        "lecture_to_course" => out(s::lecture_to_course(app.clone(), st(), arg(&a, "id")?, arg(&a, "transcript")?, arg(&a, "chapters")?).await),
+        "transcribe_model_status" => out(t::transcribe_model_status(app.clone())),
+        "transcribe_model_download" => out(t::transcribe_model_download(app.clone(), arg(&a, "name")?).await),
+        "recording_start" => out(t::recording_start(app.clone(), arg(&a, "id")?)),
+        "recording_chunk" => out(t::recording_chunk(app.clone(), arg(&a, "id")?, arg(&a, "seq")?, arg(&a, "pcm")?).await),
+        "recording_finish" => out(t::recording_finish(app.clone(), arg(&a, "id")?)),
+        "recording_get" => out(t::recording_get(app.clone(), arg(&a, "id")?)),
+        "recording_list" => out(t::recording_list(app.clone())),
+        "recording_update" => out(t::recording_update(app.clone(), arg(&a, "id")?, arg(&a, "transcript")?)),
+        "recording_delete" => out(t::recording_delete(app.clone(), arg(&a, "id")?)),
         "photos_to_course" => out(s::photos_to_course(app.clone(), st(), arg(&a, "images")?, arg(&a, "chapters")?).await),
         "generate_note" => out(
             s::generate_note(app.clone(), st(), arg(&a, "noteId")?, arg(&a, "source")?, arg(&a, "format")?, arg(&a, "title")?).await,

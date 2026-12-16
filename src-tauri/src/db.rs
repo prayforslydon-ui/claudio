@@ -121,6 +121,7 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     conn.execute_batch(crate::exercises::SCHEMA)?;
     conn.execute_batch(crate::highlights::SCHEMA)?;
     conn.execute_batch(crate::planner::SCHEMA)?;
+    conn.execute_batch(crate::transcribe::SCHEMA)?;
     Ok(conn)
 }
 

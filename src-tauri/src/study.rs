@@ -816,3 +816,52 @@ pub async fn photos_to_course(app: AppHandle, state: State<'_, AppState>, images
     }
     Ok(json)
 }
+
+/// Transcription d'un cours oral → `{chapter, title, markdown}`, rédigé par parties (pas de JSON tronqué).
+/// Le texte (éventuellement corrigé par l'utilisateur) est enregistré d'abord : « Réessayer » repart de lui.
+#[tauri::command]
+pub async fn lecture_to_course(app: AppHandle, state: State<'_, AppState>, id: String, transcript: String, chapters: Vec<String>) -> AppResult<Value> {
+    crate::transcribe::set_transcript(&*state.db()?, &id, &transcript)?;
+    let parts = crate::transcribe::split_words(&transcript, 6000);
+    if parts.is_empty() {
+        return Err(AppError::other("La transcription est vide."));
+    }
+    let (s, keys) = load_ctx(&state)?;
+    let order = [(Provider::Claude, s.claude_model.clone()), (Provider::Gemini, s.gemini_model_for_backend().to_string())];
+    let (provider, model) = order
+        .iter()
+        .find(|(p, _)| keys.get(*p).is_ok())
+        .cloned()
+        .ok_or_else(|| AppError::other("Connecte au moins une IA (abonnement ou clé API) pour créer le cours."))?;
+    let total = parts.len();
+    let progress = |part: usize| {
+        let _ = app.emit("claudio:course-progress", serde_json::json!({ "id": id, "part": part, "total": total }));
+    };
+
+    // 1. Chapitre et titre, d'après le début du cours.
+    progress(0);
+    let start = crate::transcribe::split_words(&parts[0], 3000).remove(0);
+    let msgs = vec![ChatMsg::user(format!("{}\n\n<transcription>{start}</transcription>", prompts::lecture_outline_prompt(&chapters)))];
+    let call = Call::new(&s, &keys, provider, &model, Some(prompts::MEDICAL_SYSTEM_PROMPT), &msgs);
+    let (text, usage) = collect(&state.ctx, &call).await?;
+    record_usage(&app, &s, STUDIO_USAGE_ID, None, "cours-oral", provider, &model, usage);
+    let outline = extract_json(&text)?;
+    let chapter = outline["chapter"].as_str().unwrap_or("").trim().to_string();
+    let title = outline["title"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&chapter).to_string();
+
+    // 2. Chaque partie réécrite au propre, dans l'ordre.
+    let mut markdown = Vec::with_capacity(total);
+    for (i, part) in parts.iter().enumerate() {
+        progress(i + 1);
+        let msgs = vec![ChatMsg::user(format!("{}\n\n<transcription>{part}</transcription>", prompts::lecture_part_prompt(i + 1, total, &title)))];
+        let mut call = Call::new(&s, &keys, provider, &model, Some(prompts::MEDICAL_SYSTEM_PROMPT), &msgs);
+        call.max_tokens = s.max_tokens.max(16_000);
+        let (md, usage) = collect(&state.ctx, &call).await?;
+        record_usage(&app, &s, STUDIO_USAGE_ID, None, "cours-oral", provider, &model, usage);
+        if md.trim().is_empty() {
+            return Err(AppError::other(format!("L'IA n'a rien renvoyé pour la partie {}/{total}.", i + 1)));
+        }
+        markdown.push(md.trim().to_string());
+    }
+    Ok(serde_json::json!({ "chapter": chapter, "title": title, "markdown": markdown.join("\n\n") }))
+}

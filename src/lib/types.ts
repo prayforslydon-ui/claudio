@@ -52,6 +52,8 @@ export interface Settings {
   pomodoro_short_break: number;
   pomodoro_long_break: number;
   pomodoro_cycles: number;
+  /** Moteur de dictée : « small » (précis) ou « base » (rapide). */
+  transcribe_model: "small" | "base";
 }
 
 export interface ChatFlags {

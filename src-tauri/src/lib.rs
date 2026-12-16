@@ -19,6 +19,8 @@ mod settings;
 mod sse;
 mod state;
 mod study;
+mod transcribe;
+mod transcribe_util;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -160,6 +162,16 @@ pub fn run() {
             study::generate_quiz,
             study::generate_note,
             study::photos_to_course,
+            study::lecture_to_course,
+            transcribe::transcribe_model_status,
+            transcribe::transcribe_model_download,
+            transcribe::recording_start,
+            transcribe::recording_chunk,
+            transcribe::recording_finish,
+            transcribe::recording_get,
+            transcribe::recording_list,
+            transcribe::recording_update,
+            transcribe::recording_delete,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Claudio");

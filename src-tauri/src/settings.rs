@@ -84,6 +84,10 @@ pub struct Settings {
     pub pomodoro_long_break: u32,
     /// Nombre de Pomodoros avant une longue pause.
     pub pomodoro_cycles: u32,
+
+    // --- Enregistreur de cours ---
+    /// Modèle Whisper : « small » (précis) ou « base » (rapide, repli automatique si le PC ne suit pas).
+    pub transcribe_model: String,
 }
 
 impl Default for Settings {
@@ -129,6 +133,7 @@ impl Default for Settings {
             pomodoro_short_break: 5,
             pomodoro_long_break: 15,
             pomodoro_cycles: 4,
+            transcribe_model: "small".into(),
         }
     }
 }
@@ -203,6 +208,9 @@ impl Settings {
         self.pomodoro_short_break = self.pomodoro_short_break.clamp(1, 60);
         self.pomodoro_long_break = self.pomodoro_long_break.clamp(1, 90);
         self.pomodoro_cycles = self.pomodoro_cycles.clamp(1, 12);
+        if self.transcribe_model != "small" && self.transcribe_model != "base" {
+            self.transcribe_model = d.transcribe_model.clone();
+        }
         self
     }
 }

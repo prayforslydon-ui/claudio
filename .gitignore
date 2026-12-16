@@ -10,3 +10,4 @@ ClaudioSetup.exe
 *.key
 *.key.pub
 updater.conf.json
+.superpowers/
