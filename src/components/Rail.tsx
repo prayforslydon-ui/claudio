@@ -31,7 +31,7 @@ export function Rail({
         {ITEMS.map(({ id, label, icon: Icon }) => {
           const active = view === id;
           return (
-            <button key={id} onClick={() => onView(id)} className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 ${active ? "text-ink-100" : "text-ink-500"}`}>
+            <button key={id} onClick={() => onView(id)} className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 pb-1 pt-2 ${active ? "text-ink-100" : "text-ink-500"}`}>
               {active && <motion.span layoutId="tab-active" className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-claude" />}
               <span className="relative">
                 <Icon size={21} strokeWidth={active ? 2.2 : 1.8} />
@@ -41,14 +41,10 @@ export function Rail({
                   </span>
                 )}
               </span>
-              <span className="truncate text-[10px]">{label === "Tableau de bord" ? "Suivi" : label}</span>
+              <span className="truncate text-[11px]">{label === "Tableau de bord" ? "Suivi" : label}</span>
             </button>
           );
         })}
-        <button onClick={onSettings} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-ink-500">
-          <Settings size={21} strokeWidth={1.8} />
-          <span className="text-[10px]">Réglages</span>
-        </button>
       </nav>
     );
   }

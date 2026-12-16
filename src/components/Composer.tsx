@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, BookOpen, Brain, Database, Eye, FileText, FoldVertical, Merge, Paperclip, Scissors, Square, X, Zap } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, Database, Eye, FileText, FoldVertical, Merge, Paperclip, Plus, Scissors, Square, X, Zap } from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
 import type { Attachment, ChatFlags, ImageData, KeyStatus, PdfDoc, PendingImage, Settings } from "../lib/types";
 import { extractPdfPagesFromBytes, readDroppedFile, renderPdfPagesAsImages } from "../lib/extract";
 import { api } from "../lib/api";
@@ -32,7 +33,18 @@ interface Props {
   placeholder?: string;
   libraryPdfs?: PdfDoc[];
   onOpenPdf?: (id: string) => void;
+  /** Téléphone : saisie sur une ligne (＋ · texte · envoi), options dans un panneau du bas. */
+  mobile?: boolean;
+  /** Affiché juste au-dessus de la saisie (pastille modèles + mode sur téléphone). */
+  topBar?: ReactNode;
 }
+
+const FLAGS: { key: "caveman" | "ponytail" | "heavy" | "auto_fuse"; label: string; hint: string; icon: typeof Zap; color: string }[] = [
+  { key: "caveman", label: "Concis", hint: "Seulement l'info utile, sans préambule", icon: Zap, color: "#e7b75f" },
+  { key: "ponytail", label: "Code minimal", hint: "Le code le plus simple possible", icon: Scissors, color: "#7fc8a9" },
+  { key: "heavy", label: "Raisonnement lourd", hint: "Claude passe sur le modèle le plus puissant", icon: Brain, color: "#f0997b" },
+  { key: "auto_fuse", label: "Auto-fusion", hint: "Fusionne les deux réponses automatiquement", icon: Merge, color: "var(--color-fusion)" },
+];
 
 function Toggle({
   on,
@@ -86,6 +98,7 @@ export function Composer(p: Props) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   const [libMenuOpen, setLibMenuOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pasteCount = useRef(0);
@@ -99,8 +112,8 @@ export function Composer(p: Props) {
   }, [text]);
 
   useEffect(() => {
-    area.current?.focus();
-  }, []);
+    if (!p.mobile) area.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!p.preset) return;
@@ -176,8 +189,44 @@ export function Composer(p: Props) {
   const keysOk = (prov: "claude" | "gemini") =>
     p.settings?.[prov === "claude" ? "claude_backend" : "gemini_backend"] === "cli" || p.keys[prov];
 
+  const sendButton = live ? (
+    <button
+      onClick={() => p.onStop(p.liveIds)}
+      className={`grid place-items-center rounded-lg bg-ink-200 text-ink-950 transition hover:bg-white ${p.mobile ? "h-10 w-10 shrink-0 rounded-full" : "h-8 w-8"}`}
+      title="Arrêter la génération"
+    >
+      <Square size={12} fill="currentColor" />
+    </button>
+  ) : (
+    <motion.button
+      whileTap={{ scale: 0.88 }}
+      whileHover={canSend ? { scale: 1.06 } : undefined}
+      onClick={submit}
+      disabled={!canSend}
+      className={`grid place-items-center rounded-lg bg-claude text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-ink-700 disabled:text-ink-500 ${p.mobile ? "h-10 w-10 shrink-0 rounded-full" : "h-8 w-8"}`}
+      title="Envoyer (Entrée)"
+    >
+      <ArrowUp size={p.mobile ? 20 : 17} strokeWidth={2.5} />
+    </motion.button>
+  );
+
+  const fileInputEl = (
+    <input
+      ref={fileInput}
+      type="file"
+      multiple
+      hidden
+      accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,.tex,.html,.py,.js,.ts,.rs,.c,.cpp,.java,image/*,text/*"
+      onChange={(e) => {
+        if (e.target.files) addFiles(e.target.files);
+        e.target.value = "";
+      }}
+    />
+  );
+
   return (
-    <div className={`mx-auto w-full max-w-3xl px-4 ${p.centered ? "" : "pb-4"}`}>
+    <div className={`mx-auto w-full max-w-3xl ${p.mobile ? "px-3 pb-2 pt-2" : `px-4 ${p.centered ? "" : "pb-4"}`}`}>
+      {p.topBar}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -251,6 +300,36 @@ export function Composer(p: Props) {
           </div>
         )}
 
+        {p.mobile && FLAGS.some((f) => p.flags[f.key]) && (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+            {FLAGS.filter((f) => p.flags[f.key]).map(({ key, label, icon: Icon, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => flag(key)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-[13px] font-medium text-ink-950"
+                style={{ background: color }}
+                aria-label={`Désactiver ${label}`}
+              >
+                <Icon size={13} strokeWidth={2.4} />
+                {label}
+                <X size={13} />
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className={p.mobile ? "flex items-end gap-1.5 p-1.5" : ""}>
+        {p.mobile && (
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-300 active:bg-ink-700"
+            aria-label="Joindre un fichier et options"
+          >
+            <Plus size={22} />
+          </button>
+        )}
         <textarea
           ref={area}
           value={text}
@@ -276,9 +355,14 @@ export function Composer(p: Props) {
               setAttachments((a) => [...a, { name: `collage-${pasteCount.current}.txt`, content: pasted }]);
             }
           }}
-          placeholder={p.placeholder ?? (p.centered ? "Pose ta question à Claude et Gemini…" : "Répondre… (Maj+Entrée pour un saut de ligne, /compact pour résumer)")}
-          className="block max-h-[40vh] w-full resize-none bg-transparent px-4 pb-2 pt-3.5 text-[15px] leading-relaxed text-ink-100 placeholder:text-ink-500 focus:outline-none"
+          placeholder={p.placeholder ?? (p.mobile ? (p.centered ? "Pose ta question…" : "Répondre…") : p.centered ? "Pose ta question à Claude et Gemini…" : "Répondre… (Maj+Entrée pour un saut de ligne, /compact pour résumer)")}
+          enterKeyHint={p.mobile ? "send" : undefined}
+          className={`block w-full resize-none bg-transparent text-[15px] leading-relaxed text-ink-100 placeholder:text-ink-500 focus:outline-none ${
+            p.mobile ? "max-h-[30vh] min-w-0 flex-1 px-1 py-2" : "max-h-[40vh] px-4 pb-2 pt-3.5"
+          }`}
         />
+        {p.mobile && sendButton}
+        </div>
 
         {isCompact && (
           <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg bg-ink-800 px-3 py-1.5 text-xs text-ink-300">
@@ -289,6 +373,8 @@ export function Composer(p: Props) {
           </div>
         )}
 
+        {p.mobile && fileInputEl}
+        {!p.mobile && (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
           <button
             type="button"
@@ -346,17 +432,7 @@ export function Composer(p: Props) {
               )}
             </div>
           )}
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            hidden
-            accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,.tex,.html,.py,.js,.ts,.rs,.c,.cpp,.java,image/*,text/*"
-            onChange={(e) => {
-              if (e.target.files) addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
+          {fileInputEl}
 
           <Toggle
             on={p.flags.caveman}
@@ -394,29 +470,85 @@ export function Composer(p: Props) {
           <div className="ml-auto flex items-center gap-3">
             <ProviderStatus label="Claude" ok={keysOk("claude")} live={live} color="var(--color-claude)" />
             <ProviderStatus label="Gemini" ok={keysOk("gemini")} live={live} color="var(--color-gemini)" />
-            {live ? (
-              <button
-                onClick={() => p.onStop(p.liveIds)}
-                className="grid h-8 w-8 place-items-center rounded-lg bg-ink-200 text-ink-950 transition hover:bg-white"
-                title="Arrêter la génération"
-              >
-                <Square size={12} fill="currentColor" />
-              </button>
-            ) : (
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                whileHover={canSend ? { scale: 1.06 } : undefined}
-                onClick={submit}
-                disabled={!canSend}
-                className="grid h-8 w-8 place-items-center rounded-lg bg-claude text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-ink-700 disabled:text-ink-500"
-                title="Envoyer (Entrée)"
-              >
-                <ArrowUp size={17} strokeWidth={2.5} />
-              </motion.button>
-            )}
+            {sendButton}
           </div>
         </div>
+        )}
       </div>
+
+      {p.mobile && (
+        <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)}>
+          <button
+            type="button"
+            onClick={() => {
+              setSheetOpen(false);
+              fileInput.current?.click();
+            }}
+            className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] text-ink-100 active:bg-ink-800"
+          >
+            <Paperclip size={19} className="text-ink-400" />
+            Joindre un fichier
+            <span className="ml-auto text-[12px] text-ink-500">PDF, Word, image, texte</span>
+          </button>
+          {p.libraryPdfs && p.libraryPdfs.length > 0 && (
+            <>
+              <div className="px-3 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wider text-ink-500">PDF de la Bibliothèque</div>
+              <div className="max-h-56 overflow-y-auto">
+                {p.libraryPdfs.map((d) => (
+                  <div key={d.id} className="flex items-center rounded-xl active:bg-ink-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheetOpen(false);
+                        attachLibraryPdf(d);
+                      }}
+                      className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 text-left text-[15px] text-ink-200"
+                    >
+                      <FileText size={17} className="shrink-0 text-claude" />
+                      <span className="truncate">{d.title}</span>
+                    </button>
+                    {p.onOpenPdf && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSheetOpen(false);
+                          p.onOpenPdf!(d.id);
+                        }}
+                        className="grid h-11 w-11 place-items-center text-ink-500"
+                        aria-label="Ouvrir dans la visionneuse"
+                      >
+                        <Eye size={17} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="px-3 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wider text-ink-500">Options</div>
+          {FLAGS.map(({ key, label, hint, icon: Icon, color }) => {
+            const on = p.flags[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => flag(key)}
+                aria-pressed={on}
+                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left active:bg-ink-800"
+              >
+                <Icon size={19} style={{ color: on ? color : undefined }} className={on ? "" : "text-ink-400"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] text-ink-100">{label}</span>
+                  <span className="block truncate text-[12.5px] text-ink-500">{hint}</span>
+                </span>
+                <span className={`relative h-6 w-10 shrink-0 rounded-full transition ${on ? "" : "bg-ink-700"}`} style={on ? { background: color } : undefined}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
+                </span>
+              </button>
+            );
+          })}
+        </BottomSheet>
+      )}
     </div>
   );
 }

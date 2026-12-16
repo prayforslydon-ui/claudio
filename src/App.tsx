@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { downloadBlob, isRemote, listen } from "./lib/bridge";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
@@ -37,7 +37,10 @@ import { Composer } from "./components/Composer";
 import { SettingsModal } from "./components/SettingsModal";
 import { ModelPicker } from "./components/ModelPicker";
 import { Rail } from "./components/Rail";
-import { Hero } from "./components/Greeting";
+import { DisclaimerOnce, Hero, type GreetingContext } from "./components/Greeting";
+import { ModelModeBar } from "./components/ModelModeBar";
+import { useKeyboardOpen } from "./hooks/useKeyboardOpen";
+import { prettyModel } from "./lib/format";
 import { LibraryView } from "./components/LibraryView";
 import { PdfViewer } from "./components/PdfViewer";
 import { NoteEditor } from "./components/NoteEditor";
@@ -75,6 +78,7 @@ export default function App() {
   const [draftFlags, setDraftFlags] = useState<ChatFlags>({ caveman: false, ponytail: false, auto_fuse: true, heavy: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const mobile = useIsMobile();
+  const keyboardOpen = useKeyboardOpen(mobile);
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   /** Téléphone : une seule colonne à la fois dans l'Atelier. */
   const [mobilePane, setMobilePane] = useState<"doc" | "chat">("chat");
@@ -101,6 +105,8 @@ export default function App() {
   const [openQuiz, setOpenQuiz] = useState<{ quiz: Quiz; nonce: number } | null>(null);
   const [openExercises, setOpenExercises] = useState<{ set: ExerciseSet; nonce: number } | null>(null);
   const [dueCount, setDueCount] = useState(0);
+  const dueRef = useRef(0);
+  dueRef.current = dueCount;
   const [noteNonce, setNoteNonce] = useState(0);
 
   const toast = useCallback((text: string, kind: Toast["kind"] = "error") => {
@@ -459,6 +465,44 @@ export default function App() {
   }, [newChat]);
 
   // ---------- Rendu ----------
+  /** Salutation d'accueil : cartes dues, examen proche, séance du jour (une fois par nouvelle conversation). */
+  const greetingContext = useMemo<Promise<GreetingContext>>(() => {
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const today = iso(now);
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    type Exams = Awaited<ReturnType<typeof api.listExams>>;
+    type Sessions = Awaited<ReturnType<typeof api.listPlan>>;
+    return Promise.all([api.listExams().catch((): Exams => []), api.listPlan(today, today).catch((): Sessions => [])]).then(([exams, sessions]) => {
+      const startOfToday = new Date(today + "T00:00:00").getTime();
+      const exam = exams
+        .map((e) => ({ title: e.title, days: Math.round((new Date(e.date + "T00:00:00").getTime() - startOfToday) / 86_400_000) }))
+        .filter((e) => e.days >= 0 && e.days <= 14)
+        .sort((a, b) => a.days - b.days)[0];
+      const session = sessions.filter((x) => !x.done && (!x.start || x.start >= hhmm)).sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"))[0];
+      return { dueCount: dueRef.current, exam: exam ?? null, session: session ? { title: session.title, start: session.start } : null };
+    });
+  }, [activeId, openDoc?.pdfId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const modelValue = (p: Provider) =>
+    !settings ? "" : p === "claude" ? (flags.heavy ? settings.heavy_model : settings.claude_model) : settings.gemini_backend === "cli" ? settings.gemini_cli_model || "défaut du compte" : settings.gemini_model;
+  const pickers = (inline: boolean) =>
+    settings &&
+    (["claude", "gemini"] as Provider[]).map((p) => (
+      <ModelPicker
+        key={p}
+        provider={p}
+        value={modelValue(p)}
+        models={models[p]}
+        hasKey={!!canSendTo(p)}
+        loading={modelsLoading[p]}
+        onChange={(id) => setModel(p, id)}
+        onRefresh={() => loadModels(p)}
+        inline={inline}
+      />
+    ));
+  const shortModel = (id: string) => prettyModel(id).replace(/^Claude\s+/i, "").replace(/^Gemini\s+/i, "G ");
+
   const composer = (centered: boolean) => (
     <Composer
       key={activeId ?? "new"}
@@ -479,6 +523,18 @@ export default function App() {
       placeholder={docPdf ? `Pose ta question sur « ${docPdf.title} »…` : undefined}
       libraryPdfs={library.pdfs}
       onOpenPdf={(id) => openPdf(id)}
+      mobile={mobile}
+      topBar={
+        mobile && settings ? (
+          <ModelModeBar
+            claude={shortModel(modelValue("claude"))}
+            gemini={shortModel(modelValue("gemini"))}
+            mode={viewMode}
+            onMode={(m) => saveSettingsPatch({ view_mode: m })}
+            pickers={pickers(true)}
+          />
+        ) : undefined
+      }
     />
   );
 
@@ -495,26 +551,23 @@ export default function App() {
         onCompact={() => compact()}
         compacting={compacting}
         canCompact={exchanges.length > 2 && liveIds.length === 0}
-        pickers={
-          settings &&
-          (["claude", "gemini"] as Provider[]).map((p) => (
-            <ModelPicker
-              key={p}
-              provider={p}
-              value={p === "claude" ? (flags.heavy ? settings.heavy_model : settings.claude_model) : settings.gemini_backend === "cli" ? settings.gemini_cli_model || "défaut du compte" : settings.gemini_model}
-              models={models[p]}
-              hasKey={!!canSendTo(p)}
-              loading={modelsLoading[p]}
-              onChange={(id) => setModel(p, id)}
-              onRefresh={() => loadModels(p)}
-            />
-          ))
-        }
+        pickers={pickers(false)}
+        mobile={mobile}
+        onNew={newChat}
       />
       <CitationContext.Provider value={docPdf ? jumpToPage : null}>
         {exchanges.length === 0 ? (
+          mobile ? (
+            <>
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto">
+                <Hero compact context={greetingContext} />
+              </div>
+              {composer(true)}
+            </>
+          ) : (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 overflow-y-auto pb-[8vh]">
             <Hero
+              context={greetingContext}
               subtitle={
                 docPdf
                   ? `Tes questions sur « ${docPdf.title} » s'appuient sur le poly : chaque réponse cite ses pages.`
@@ -523,6 +576,7 @@ export default function App() {
             />
             {composer(true)}
           </div>
+          )
         ) : (
           <>
             <ChatView chat={activeChat} exchanges={exchanges} mode={viewMode} anyLive={liveIds.length > 0} onFuse={fuse} onCancel={(id) => stop([id])} onResendRaw={resendRaw} />
@@ -763,6 +817,10 @@ export default function App() {
                           onRename={renameChat}
                           onDelete={deleteChat}
                           onCollapse={() => setSidebarOpen(false)}
+                          onSettings={() => {
+                            setSidebarOpen(false);
+                            setSettingsOpen(true);
+                          }}
                         />
                       </motion.div>
                       <button className="flex-1 bg-black/50" aria-label="Fermer" onClick={() => setSidebarOpen(false)} />
@@ -790,7 +848,7 @@ export default function App() {
         </ErrorBoundary>
       </div>
 
-      {mobile && <Rail mobile view={view} onView={setView} onSettings={() => setSettingsOpen(true)} dueCount={dueCount} />}
+      {mobile && !keyboardOpen && <Rail mobile view={view} onView={setView} onSettings={() => setSettingsOpen(true)} dueCount={dueCount} />}
 
       <AnimatePresence>
         {settings && !settings.onboarded && !isRemote && (
@@ -847,14 +905,15 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {view !== "planning" && <PomodoroPill mobile={mobile} onOpen={() => setView("planning")} />}
+      {mobile && <DisclaimerOnce />}
+      {view !== "planning" && !keyboardOpen && <PomodoroPill mobile={mobile} onOpen={() => setView("planning")} />}
       {!isRemote && <UpdateBanner onToast={toast} />}
 
       <AnimatePresence>
         {artifact && <ArtifactPanel key="artifact" artifact={artifact} onClose={() => setArtifact(null)} onToast={toast} />}
       </AnimatePresence>
 
-      <div className="pointer-events-none fixed bottom-24 right-6 z-[60] flex w-[380px] flex-col gap-2">
+      <div className={`pointer-events-none fixed z-[60] flex flex-col gap-2 ${mobile ? "inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-24 right-6 w-[380px]"}`}>
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div

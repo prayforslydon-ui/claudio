@@ -273,4 +273,10 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
   .group .group-hover\:opacity-100 { opacity: 1; }
   .group .group-hover\:block { display: block; }
   .group .group-hover\:inline-flex { display: inline-flex; }
+  .group .group-hover\:flex { display: flex; }
+}
+
+/* Téléphone : zones à toucher d'au moins ~40 px pour les petits boutons-icônes. */
+@media (max-width: 767px) {
+  .touch-target { min-height: 40px; min-width: 40px; display: inline-grid; place-items: center; }
 }

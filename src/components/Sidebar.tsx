@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, MessageSquare, PanelLeftClose, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, MessageSquare, PanelLeftClose, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react";
 import type { ChatSummary } from "../lib/types";
 import logo from "../assets/logo.png";
 
@@ -12,6 +12,8 @@ interface Props {
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onCollapse: () => void;
+  /** Téléphone : accès aux réglages en bas du tiroir (comme l'app Claude). */
+  onSettings?: () => void;
 }
 
 function groupLabel(ts: number): string {
@@ -135,11 +137,11 @@ export function Sidebar(p: Props) {
                     </div>
                   ) : (
                     <>
-                      <button onClick={() => p.onSelect(c.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left">
+                      <button onClick={() => p.onSelect(c.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left [@media(hover:none)]:py-3 [@media(hover:none)]:pr-16">
                         <MessageSquare size={14} className="shrink-0 opacity-50" />
                         <span className="truncate">{c.title}</span>
                       </button>
-                      <div className="absolute right-1 hidden items-center gap-0.5 rounded-md bg-inherit pl-2 group-hover:flex">
+                      <div className="absolute right-1 hidden items-center gap-0.5 rounded-md bg-inherit pl-2 group-hover:flex [@media(hover:none)]:flex">
                         <button
                           onClick={() => {
                             setEditing(c.id);
@@ -167,6 +169,15 @@ export function Sidebar(p: Props) {
         ))}
       </nav>
 
+      {p.onSettings && (
+        <button
+          onClick={p.onSettings}
+          className="safe-bottom flex min-h-12 shrink-0 items-center gap-3 border-t border-white/5 px-5 py-3 text-sm text-ink-300 transition hover:bg-ink-850 hover:text-ink-100"
+        >
+          <Settings size={18} />
+          Réglages
+        </button>
+      )}
     </aside>
   );
 }

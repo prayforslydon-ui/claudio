@@ -166,12 +166,16 @@ export function QuizRunner({ title, intro, kind, items, chrono, exam = false, on
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-white/5 px-6 py-3">
-        <button onClick={onExit} className="rounded-lg p-1.5 text-ink-400 hover:bg-white/5 hover:text-ink-100">
+      <div className="flex items-center gap-3 border-b border-white/5 px-3 py-2 md:px-6 md:py-3">
+        <button onClick={onExit} className="touch-target rounded-lg p-1.5 text-ink-400 hover:bg-white/5 hover:text-ink-100" aria-label="Retour">
           <ArrowLeft size={17} />
         </button>
-        <span className="truncate text-sm text-ink-300">{title}</span>
-        <div className="ml-auto flex items-center gap-1">
+        <span className="min-w-0 truncate text-sm text-ink-300">{title}</span>
+        {/* Téléphone : compteur « 3/12 » au lieu d'une pastille par question (qui débordait). */}
+        <span className="ml-auto shrink-0 font-mono text-xs text-ink-400 md:hidden">
+          {idx + 1}/{items.length}
+        </span>
+        <div className="ml-auto flex items-center gap-1 max-md:hidden">
           {items.map((_, i) => (
             <span
               key={i}
@@ -182,7 +186,7 @@ export function QuizRunner({ title, intro, kind, items, chrono, exam = false, on
           ))}
         </div>
         {chrono && (
-          <span className={`ml-3 inline-flex items-center gap-1.5 font-mono text-xs ${remaining < 0 ? "text-red-300" : "text-ink-400"}`}>
+          <span className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-xs md:ml-3 ${remaining < 0 ? "text-red-300" : "text-ink-400"}`}>
             <Clock size={13} /> {fmtTime(remaining)}
           </span>
         )}
@@ -196,7 +200,7 @@ export function QuizRunner({ title, intro, kind, items, chrono, exam = false, on
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -40 }}
             transition={{ type: "spring", stiffness: 260, damping: 28 }}
-            className="mx-auto max-w-3xl px-6 py-8"
+            className="mx-auto max-w-3xl px-4 py-5 md:px-6 md:py-8"
           >
             {kind === "cas" && (intro || history.length > 0) && (
               <div className="glass mb-6 rounded-2xl p-5">
@@ -297,7 +301,7 @@ export function QuizRunner({ title, intro, kind, items, chrono, exam = false, on
               )}
             </AnimatePresence>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-6 flex justify-end max-md:[&>button]:min-h-12 max-md:[&>button]:w-full max-md:[&>button]:justify-center">
               {validated ? (
                 <motion.button whileTap={{ scale: 0.96 }} onClick={next} className="inline-flex items-center gap-2 rounded-xl bg-ink-100 px-5 py-2.5 text-sm font-semibold text-ink-950">
                   {idx + 1 < items.length ? "Question suivante" : "Voir le résultat"} <ArrowRight size={15} />

@@ -1,22 +1,99 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BookOpenCheck, FileSearch, HardDrive, Scale, ShieldCheck, Sparkles } from "lucide-react";
 import logoUrl from "../assets/logo.png";
 
 /** Messages d'accueil selon l'heure (un tiré au hasard à chaque nouvelle conversation). */
 const GREETINGS: { from: number; to: number; lines: string[] }[] = [
-  { from: 5, to: 11, lines: ["Bonjour, on attaque quel item ce matin ?", "Bonjour ! Prêt pour une session de révision ?", "Café, cours, Claudio. On commence par quoi ?"] },
-  { from: 11, to: 14, lines: ["Un petit QCM avant de manger ?", "Midi : le bon moment pour une fiche réflexe.", "On fait le point sur quel cours ?"] },
-  { from: 14, to: 18, lines: ["Bon après-midi, qu'est-ce qu'on explore ?", "On révise quoi cet après-midi ?", "Une notion à éclaircir ? Je t'écoute."] },
-  { from: 18, to: 22, lines: ["Bonsoir, qu'est-ce qu'on explore ?", "Bonsoir ! Quelle matière ce soir ?", "On termine la journée par quelques flashcards ?"] },
-  { from: 22, to: 29, lines: ["Encore debout ? On révise quoi cette nuit ?", "La nuit porte conseil… les flashcards aussi.", "Session nocturne : on garde le cap."] },
+  {
+    from: 5,
+    to: 11,
+    lines: [
+      "Bonjour, on attaque quel item ce matin ?",
+      "Bonjour ! Prêt pour une session de révision ?",
+      "Café, cours, Claudio. On commence par quoi ?",
+      "Le cerveau est frais : on s'attaque au plus dur ?",
+      "Bien dormi ? On consolide ce que tu as vu hier.",
+      "Premier objectif de la journée ?",
+      "Matinée studieuse en vue. Par où on commence ?",
+    ],
+  },
+  {
+    from: 11,
+    to: 14,
+    lines: [
+      "Un petit QCM avant de manger ?",
+      "Midi : le bon moment pour une fiche réflexe.",
+      "On fait le point sur quel cours ?",
+      "Pause déj' ou dernière notion avant ?",
+      "Dix minutes de flashcards, ça te tente ?",
+    ],
+  },
+  {
+    from: 14,
+    to: 18,
+    lines: [
+      "Bon après-midi, qu'est-ce qu'on explore ?",
+      "On révise quoi cet après-midi ?",
+      "Une notion à éclaircir ? Je t'écoute.",
+      "Coup de mou ? Un cas clinique pour se réveiller.",
+      "Qu'est-ce qui te résiste en ce moment ?",
+      "On transforme un cours en fiche ?",
+    ],
+  },
+  {
+    from: 18,
+    to: 22,
+    lines: [
+      "Bonsoir, qu'est-ce qu'on explore ?",
+      "Bonsoir ! Quelle matière ce soir ?",
+      "On termine la journée par quelques flashcards ?",
+      "Qu'as-tu appris aujourd'hui ? On le fixe.",
+      "Dernière ligne droite de la journée. On y va ?",
+    ],
+  },
+  {
+    from: 22,
+    to: 29,
+    lines: [
+      "Encore debout ? On révise quoi cette nuit ?",
+      "La nuit porte conseil… les flashcards aussi.",
+      "Session nocturne : on garde le cap.",
+      "Une dernière question avant de dormir ?",
+      "Le sommeil fixe la mémoire : on fait court ?",
+    ],
+  },
 ];
 
-export function pickGreeting(): string {
+/** Ce que Claudio sait de ta journée, pour une salutation qui tombe juste. */
+export interface GreetingContext {
+  dueCount?: number;
+  /** Prochain examen dans les 14 jours. */
+  exam?: { title: string; days: number } | null;
+  /** Prochaine séance prévue aujourd'hui, pas encore faite. */
+  session?: { title: string; start: string | null } | null;
+}
+
+function contextLines(c: GreetingContext): string[] {
+  const out: string[] = [];
+  const n = c.dueCount ?? 0;
+  if (n > 0) out.push(n === 1 ? "Une carte t'attend. On la règle ?" : `${n} cartes t'attendent aujourd'hui.`);
+  if (c.exam) {
+    const { title, days } = c.exam;
+    out.push(days === 0 ? `Examen de ${title} aujourd'hui : on révise l'essentiel ?` : days === 1 ? `Examen de ${title} demain. Dernier tour ?` : `Examen de ${title} dans ${days} jours.`);
+  }
+  if (c.session) out.push(c.session.start ? `Prêt pour ta séance de ${c.session.start.replace(":", "h")} ?` : `Au programme : ${c.session.title}.`);
+  return out;
+}
+
+export function pickGreeting(ctx?: GreetingContext): string {
   const h = new Date().getHours();
   const hour = h < 5 ? h + 24 : h;
   const slot = GREETINGS.find((g) => hour >= g.from && hour < g.to) ?? GREETINGS[2];
-  return slot.lines[Math.floor(Math.random() * slot.lines.length)];
+  const ctxLines = ctx ? contextLines(ctx) : [];
+  // Une fois sur deux, une phrase liée à ta journée (quand il y en a une).
+  const pool = ctxLines.length && Math.random() < 0.5 ? ctxLines : slot.lines;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /** Texte qui s'écrit lettre par lettre, avec un léger rythme humain et un curseur clignotant. */
@@ -146,30 +223,88 @@ export function ThinkingText({ source }: { source: "claude" | "gemini" | "fusion
   );
 }
 
-/** Écran d'accueil d'une nouvelle conversation. */
-export function Hero({ subtitle }: { subtitle?: string }) {
-  const greeting = useMemo(() => pickGreeting(), []);
+/** Écran d'accueil d'une nouvelle conversation. `compact` : téléphone (salutation seule, plus petite). */
+export function Hero({ subtitle, compact = false, context }: { subtitle?: string; compact?: boolean; context?: Promise<GreetingContext> }) {
+  const [greeting, setGreeting] = useState<string | null>(null);
   const [typed, setTyped] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const pick = (c?: GreetingContext) => {
+      if (done) return;
+      done = true;
+      setGreeting(pickGreeting(c));
+    };
+    // Le contexte a 700 ms pour arriver ; sinon salutation simple, sans attendre.
+    const t = setTimeout(() => pick(), 700);
+    context?.then(pick, () => pick());
+    if (!context) pick();
+    return () => clearTimeout(t);
+  }, [context]);
   return (
-    <div className="flex flex-col items-center gap-4 text-center">
+    <div className={`flex flex-col items-center text-center ${compact ? "gap-3 px-6" : "gap-4"}`}>
       <motion.img
         src={logoUrl}
         alt=""
-        className="h-16 w-16 select-none drop-shadow-[0_10px_30px_rgba(217,119,87,0.35)]"
+        className={`${compact ? "h-12 w-12" : "h-16 w-16"} select-none drop-shadow-[0_10px_30px_rgba(217,119,87,0.35)]`}
         draggable={false}
         initial={{ scale: 0.6, rotate: -25, opacity: 0 }}
         animate={{ scale: 1, rotate: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 160, damping: 14 }}
         whileHover={{ rotate: 45, scale: 1.08 }}
       />
-      <h2 className="min-h-[1.3em] font-serif text-[34px] leading-tight text-ink-100">
-        <Typewriter text={greeting} onDone={() => setTyped(true)} />
+      <h2 className={`min-h-[1.3em] font-serif leading-tight text-ink-100 ${compact ? "text-[26px]" : "text-[34px]"}`}>
+        {greeting && <Typewriter text={greeting} onDone={() => setTyped(true)} />}
       </h2>
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={typed ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.5 }} className="flex flex-col items-center gap-3">
-        {subtitle && <p className="max-w-md text-sm text-ink-400">{subtitle}</p>}
-        <TrustTicker className="w-[520px] max-w-[90vw]" />
-        <p className="max-w-md text-[10.5px] leading-relaxed text-ink-600">{DISCLAIMER}</p>
-      </motion.div>
+      {!compact && (
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={typed ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.5 }} className="flex flex-col items-center gap-3">
+          {subtitle && <p className="max-w-md text-sm text-ink-400">{subtitle}</p>}
+          <TrustTicker className="w-[520px] max-w-[90vw]" />
+          <p className="max-w-md text-[10.5px] leading-relaxed text-ink-600">{DISCLAIMER}</p>
+        </motion.div>
+      )}
     </div>
+  );
+}
+
+const DISCLAIMER_KEY = "claudio.disclaimer.seen";
+
+/** Téléphone : la mention légale n'est plus sur l'accueil, on la montre une fois au premier lancement. */
+export function DisclaimerOnce() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(DISCLAIMER_KEY) !== "1";
+    } catch {
+      return false;
+    }
+  });
+  const close = () => {
+    try {
+      localStorage.setItem(DISCLAIMER_KEY, "1");
+    } catch {
+      /* stockage indisponible : on la remontrera, tant pis */
+    }
+    setOpen(false);
+  };
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div key="disclaimer" className="fixed inset-0 z-[70] grid place-items-end bg-black/60 p-3 sm:place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            className="safe-bottom w-full max-w-md rounded-3xl border border-white/10 bg-ink-900 p-6 text-center shadow-2xl"
+          >
+            <img src={logoUrl} alt="" className="mx-auto mb-3 h-12 w-12" draggable={false} />
+            <h2 className="mb-2 font-serif text-2xl text-ink-100">Bienvenue sur Claudio</h2>
+            <p className="mb-5 text-[15px] leading-relaxed text-ink-300">{DISCLAIMER}</p>
+            <button onClick={close} className="min-h-12 w-full rounded-2xl bg-claude text-[15px] font-semibold text-ink-950 active:brightness-90">
+              J'ai compris
+            </button>
+            <p className="mt-3 text-[12.5px] text-ink-500">Tu retrouveras ce texte dans Réglages.</p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

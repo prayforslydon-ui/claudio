@@ -174,7 +174,7 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
         <GraduationCap size={18} className="text-claude" />
         <h1 className="mr-4 hidden shrink-0 text-sm font-semibold md:block">Espace révision</h1>
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition ${tab === t.id ? "text-ink-100" : "text-ink-400 hover:text-ink-200"}`}>
+          <button key={t.id} onClick={() => setTab(t.id)} className={`relative inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition max-md:min-h-10 ${tab === t.id ? "text-ink-100" : "text-ink-400 hover:text-ink-200"}`}>
             {tab === t.id && <motion.span layoutId="review-tab" className="absolute inset-0 rounded-lg bg-white/[0.07]" />}
             <t.icon size={14} className="relative" />
             <span className="relative">{t.label}</span>
@@ -183,12 +183,12 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
         ))}
         <button
           onClick={() => setExam((c) => !c)}
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs ${exam ? "bg-fusion/15 text-fusion" : "text-ink-400 hover:text-ink-200"}`}
+          className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs max-md:min-h-10 ${exam ? "bg-fusion/15 text-fusion" : "text-ink-400 hover:text-ink-200"}`}
           title="Mode partiel : aucune correction pendant l'épreuve, corrigé complet à la fin"
         >
           <GraduationCap size={13} /> Mode partiel {exam ? "activé" : "désactivé"}
         </button>
-        <button onClick={() => setChrono((c) => !c)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs ${chrono ? "bg-claude/15 text-claude" : "text-ink-400 hover:text-ink-200"}`} title="Mode examen chronométré pour les QCM">
+        <button onClick={() => setChrono((c) => !c)} className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs max-md:min-h-10 ${chrono ? "bg-claude/15 text-claude" : "text-ink-400 hover:text-ink-200"}`} title="Mode examen chronométré pour les QCM">
           <Clock size={13} /> Chrono {chrono ? "activé" : "désactivé"}
         </button>
       </div>
@@ -197,29 +197,29 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
         <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
           {tab === "cards" && (
             <>
-              <aside className="max-h-[30vh] w-full shrink-0 overflow-y-auto border-b border-white/5 p-3 md:max-h-none md:w-64 md:border-b-0 md:border-r">
+              <aside className="w-full shrink-0 border-b border-white/5 p-3 max-md:flex max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:max-h-none md:w-64 md:overflow-y-auto md:border-b-0 md:border-r">
                 {[null, ...folders.filter((f) => !f.parent_id), ...folders.filter((f) => f.parent_id)].map((fid) => {
                   const id = fid ? fid.id : null;
                   const c = counts(id);
                   if (id && c.total === 0) return null;
                   return (
-                    <button key={id ?? "all"} onClick={() => setDeck(id)} className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${deck === id ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}>
-                      <span className={`min-w-0 flex-1 truncate ${fid?.parent_id ? "pl-3 text-[13px]" : ""}`}>{fid ? fid.name : "Toutes les cartes"}</span>
+                    <button key={id ?? "all"} onClick={() => setDeck(id)} className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm max-md:mb-0 max-md:min-h-10 max-md:w-auto max-md:max-w-[70vw] max-md:shrink-0 max-md:rounded-full max-md:border max-md:border-white/10 ${deck === id ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}>
+                      <span className={`min-w-0 flex-1 truncate ${fid?.parent_id ? "md:pl-3 md:text-[13px]" : ""}`}>{fid ? fid.name : "Toutes les cartes"}</span>
                       {c.due > 0 && <span className="rounded-full bg-claude/20 px-1.5 text-[10px] font-bold text-claude">{c.due}</span>}
                       {c.fresh > 0 && <span className="rounded-full bg-gemini/15 px-1.5 text-[10px] font-bold text-gemini">{c.fresh}</span>}
                     </button>
                   );
                 })}
               </aside>
-              <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
-                <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-3xl p-6">
+              <section className="min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6">
+                <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-3xl p-6 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:p-5">
                   <div className="flex-1">
                     <h2 className="font-serif text-2xl">{deckName}</h2>
                     <p className="mt-1 text-sm text-ink-400">
                       <b className="text-claude">{current.due}</b> à réviser · <b className="text-gemini">{Math.min(current.fresh, 30)}</b> nouvelles aujourd'hui · {current.total} au total
                     </p>
                   </div>
-                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={start} className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-claude to-fusion px-6 py-3 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
+                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={start} className="inline-flex items-center justify-center gap-2 max-md:min-h-12 rounded-2xl bg-gradient-to-r from-claude to-fusion px-6 py-3 text-sm font-semibold text-ink-950 shadow-lg shadow-claude/20">
                     <Play size={16} fill="currentColor" /> Commencer
                   </motion.button>
                 </motion.div>

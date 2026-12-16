@@ -26,9 +26,11 @@ interface Props {
   loading: boolean;
   onChange: (id: string) => void;
   onRefresh: () => void;
+  /** Liste affichée directement (dans un panneau du bas sur téléphone), sans bouton ni menu déroulant. */
+  inline?: boolean;
 }
 
-export function ModelPicker({ provider, value, models, hasKey, loading, onChange, onRefresh }: Props) {
+export function ModelPicker({ provider, value, models, hasKey, loading, onChange, onRefresh, inline = false }: Props) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function ModelPicker({ provider, value, models, hasKey, loading, onChange
   const Item = ({ id, hint }: { id: string; hint?: string }) => (
     <button
       onClick={() => pick(id)}
-      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition hover:bg-ink-700 ${id === value ? "text-ink-100" : "text-ink-300"}`}
+      className={`flex w-full items-center gap-2 rounded-lg px-2.5 text-left transition hover:bg-ink-700 ${inline ? "min-h-11 text-[15px]" : "py-1.5 text-[13px]"} ${id === value ? "text-ink-100" : "text-ink-300"}`}
     >
       <span className="flex-1 truncate">{label(id)}</span>
       {hint && <span className="text-[11px] text-ink-500">{hint}</span>}
@@ -68,6 +70,7 @@ export function ModelPicker({ provider, value, models, hasKey, loading, onChange
 
   return (
     <div className="relative" ref={ref}>
+      {!inline && (
       <button
         onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:bg-ink-800"
@@ -77,9 +80,10 @@ export function ModelPicker({ provider, value, models, hasKey, loading, onChange
         <span className="max-w-[150px] truncate text-ink-200">{label(value)}</span>
         <ChevronDown size={12} className="text-ink-500" />
       </button>
+      )}
 
-      {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-[290px] animate-fade-in rounded-xl border border-ink-700 bg-ink-850 p-1.5 shadow-2xl shadow-black/40">
+      {(open || inline) && (
+        <div className={inline ? "rounded-2xl bg-ink-850 p-1.5" : "absolute right-0 top-full z-40 mt-2 w-[290px] animate-fade-in rounded-xl border border-ink-700 bg-ink-850 p-1.5 shadow-2xl shadow-black/40"}>
           <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-1">
             <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color }}>
               {provider === "claude" ? "Claude" : "Gemini"}
@@ -97,7 +101,7 @@ export function ModelPicker({ provider, value, models, hasKey, loading, onChange
             <>
               <div className="mx-2 my-1.5 border-t border-ink-700" />
               <input
-                autoFocus
+                autoFocus={!inline}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filtrer tous les modèles…"

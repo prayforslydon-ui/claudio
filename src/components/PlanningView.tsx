@@ -386,7 +386,7 @@ function SessionCard({ s, folder, onToggle, onDelete }: { s: PlanSession; folder
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: s.done ? 0.55 : 1, y: 0 }} className={`group flex items-start gap-3 rounded-2xl border p-3 ${active ? "border-claude/50 bg-claude/[0.06]" : "border-white/5 bg-white/[0.02]"}`}>
       <button
         onClick={onToggle}
-        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border ${s.done ? "border-saver bg-saver text-ink-950" : "border-ink-600 hover:border-saver"}`}
+        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border max-md:h-7 max-md:w-7 max-md:rounded-lg ${s.done ? "border-saver bg-saver text-ink-950" : "border-ink-600 hover:border-saver"}`}
         title={s.done ? "Marquer comme à faire" : "Marquer comme faite"}
       >
         {s.done && <Check size={13} strokeWidth={3} />}
@@ -396,7 +396,7 @@ function SessionCard({ s, folder, onToggle, onDelete }: { s: PlanSession; folder
       </span>
       <div className="min-w-0 flex-1">
         <div className={`text-sm ${s.done ? "text-ink-400 line-through" : "text-ink-100"}`}>{s.title}</div>
-        <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-ink-500">
+        <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-ink-500 max-md:text-[12.5px]">
           {s.start && <span>{s.start}</span>}
           <span>{minutesLabel(s.minutes)}</span>
           <span style={{ color: k.color }}>{k.label}</span>
@@ -408,13 +408,13 @@ function SessionCard({ s, folder, onToggle, onDelete }: { s: PlanSession; folder
       {!s.done && (
         <button
           onClick={() => pomo.start({ label: s.title, sessionId: s.id, folderId: s.folder_id })}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-claude/15 px-2 py-1 text-[11px] font-medium text-claude hover:bg-claude/25"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-claude/15 px-2 py-1 text-[11px] font-medium text-claude hover:bg-claude/25 max-md:min-h-10 max-md:px-3 max-md:text-[13px]"
           title="Lancer un Pomodoro sur cette séance"
         >
           <Play size={11} fill="currentColor" /> Go
         </button>
       )}
-      <button onClick={onDelete} className="shrink-0 rounded p-1 text-ink-600 opacity-0 hover:text-red-300 group-hover:opacity-100" title="Supprimer">
+      <button onClick={onDelete} className="shrink-0 rounded p-1 text-ink-600 opacity-0 hover:text-red-300 group-hover:opacity-100 max-md:p-2.5" title="Supprimer">
         <Trash2 size={13} />
       </button>
     </motion.div>
@@ -596,7 +596,7 @@ export function PomodoroPill({ onOpen, mobile }: { onOpen: () => void; mobile: b
       initial={{ opacity: 0, y: 10, scale: 0.9 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       onClick={onOpen}
-      className={`glass fixed z-40 inline-flex items-center gap-2 rounded-full py-1.5 pl-2 pr-3 text-xs shadow-xl ${mobile ? "bottom-[76px] right-3" : "bottom-5 left-[84px]"}`}
+      className={`glass fixed z-40 inline-flex items-center gap-2 rounded-full py-1.5 pl-2 pr-3 text-xs shadow-xl ${mobile ? "right-3 top-[calc(env(safe-area-inset-top)+4rem)] min-h-9" : "bottom-5 left-[84px]"}`}
       title="Ouvrir le Pomodoro"
     >
       <span className="relative grid h-5 w-5 place-items-center">

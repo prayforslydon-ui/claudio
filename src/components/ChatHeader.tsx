@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Columns2, FoldVertical, Layers, Loader2, Merge, PanelLeftOpen, PiggyBank, Rows3 } from "lucide-react";
+import { Columns2, FoldVertical, Layers, Loader2, Menu, Merge, PanelLeftOpen, PiggyBank, Rows3, SquarePen } from "lucide-react";
 import type { ChatStats, ChatSummary, Settings, ViewMode } from "../lib/types";
 import { formatMoney, formatTokens } from "../lib/format";
 
@@ -15,6 +15,9 @@ interface Props {
   compacting: boolean;
   canCompact: boolean;
   pickers: ReactNode;
+  /** Téléphone : en-tête d'une ligne, façon app Claude (☰ · titre · nouvelle conversation). */
+  mobile?: boolean;
+  onNew?: () => void;
 }
 
 const modes: { id: ViewMode; label: string; icon: typeof Merge }[] = [
@@ -24,6 +27,19 @@ const modes: { id: ViewMode; label: string; icon: typeof Merge }[] = [
 ];
 
 export function ChatHeader(p: Props) {
+  if (p.mobile) {
+    return (
+      <header className="grid h-14 shrink-0 grid-cols-[48px_1fr_48px] items-center border-b border-ink-800/70 px-1">
+        <button onClick={p.onOpenSidebar} className="grid h-12 w-12 place-items-center rounded-xl text-ink-300 active:bg-ink-800" aria-label="Conversations">
+          <Menu size={22} />
+        </button>
+        <h1 className="truncate text-center text-[15px] font-medium text-ink-100">{p.chat?.title ?? "Nouvelle conversation"}</h1>
+        <button onClick={p.onNew} className="grid h-12 w-12 place-items-center rounded-xl text-ink-300 active:bg-ink-800" aria-label="Nouvelle conversation">
+          <SquarePen size={20} />
+        </button>
+      </header>
+    );
+  }
   return (
     <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800/70 px-3 py-1.5 md:h-12 md:flex-nowrap md:px-4 md:py-0">
       {!p.sidebarOpen && (

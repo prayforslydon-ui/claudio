@@ -5,6 +5,7 @@ import { isRemote } from "../lib/bridge";
 import {
   BookMarked,
   Check,
+  ChevronDown,
   ChevronRight,
   FileText,
   Folder as FolderIcon,
@@ -50,7 +51,13 @@ function formatSize(b: number) {
 }
 
 export function LibraryView(p: Props) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedRaw] = useState<string | null>(null);
+  /** Téléphone : arborescence repliée derrière une barre « Dossiers », pour laisser l'écran au contenu. */
+  const [treeOpen, setTreeOpen] = useState(false);
+  const setSelected = (id: string | null) => {
+    setSelectedRaw(id);
+    setTreeOpen(false);
+  };
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState<{ parent: string | null; kind: string } | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -181,7 +188,7 @@ export function LibraryView(p: Props) {
       return (
         <div key={f.id}>
           <div
-            className={`group flex items-center gap-1 rounded-lg py-1.5 pr-1 text-sm transition ${active ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}
+            className={`group flex items-center gap-1 rounded-lg py-1.5 pr-1 text-sm transition max-md:min-h-11 ${active ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}
             style={{ paddingLeft: 8 + depth * 14 }}
           >
             <button onClick={() => setExpanded((e) => ({ ...e, [f.id]: !isOpen }))} className={`rounded p-0.5 text-ink-500 ${kids.length ? "" : "invisible"}`}>
@@ -225,7 +232,7 @@ export function LibraryView(p: Props) {
                   {active ? <FolderOpen size={15} className="shrink-0 text-claude" /> : <FolderIcon size={15} className="shrink-0 text-ink-500" />}
                   <span className="truncate">{f.name}</span>
                 </button>
-                <span className="hidden items-center group-hover:flex">
+                <span className="hidden items-center group-hover:flex [&>button]:max-md:p-2.5">
                   <button title="Sous-dossier" onClick={() => setCreating({ parent: f.id, kind: f.kind === "annee" ? "ue" : "chapitre" })} className="rounded p-1 text-ink-500 hover:text-ink-100">
                     <FolderPlus size={12} />
                   </button>
@@ -270,15 +277,22 @@ export function LibraryView(p: Props) {
       }}
     >
       {/* Arborescence */}
-      <aside className="flex max-h-[34vh] w-full shrink-0 flex-col overflow-y-auto border-b border-white/5 bg-ink-950/40 md:max-h-none md:w-[270px] md:overflow-visible md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between px-4 pb-2 pt-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-ink-400">Bibliothèque</span>
-          <div className="flex gap-1">
+      <aside className={`flex w-full shrink-0 flex-col overflow-y-auto border-b border-white/5 bg-ink-950/40 md:max-h-none md:w-[270px] md:overflow-visible md:border-b-0 md:border-r ${treeOpen ? "max-h-[60dvh]" : ""}`}>
+        <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-2 md:pt-4">
+          <span className="hidden text-xs font-semibold uppercase tracking-wider text-ink-400 md:inline">Bibliothèque</span>
+          <button onClick={() => setTreeOpen((o) => !o)} className="flex min-h-10 min-w-0 items-center gap-2 text-[15px] text-ink-100 md:hidden">
+            <FolderOpen size={17} className="shrink-0 text-claude" />
+            <span className="truncate">{selected === UNFILED ? "Non classés" : breadcrumb.at(-1)?.name ?? "Tous les dossiers"}</span>
+            <motion.span animate={{ rotate: treeOpen ? 180 : 0 }} className="shrink-0 text-ink-500">
+              <ChevronDown size={16} />
+            </motion.span>
+          </button>
+          <div className={`flex gap-1 ${treeOpen ? "" : "max-md:hidden"}`}>
             {KINDS.map((k) => (
               <button
                 key={k.id}
                 onClick={() => setCreating({ parent: k.id === "annee" ? null : selected && selected !== UNFILED ? selected : null, kind: k.id })}
-                className="rounded-md px-1.5 py-1 text-[10px] text-ink-400 transition hover:bg-white/5 hover:text-ink-100"
+                className="rounded-md px-1.5 py-1 text-[10px] text-ink-400 transition hover:bg-white/5 hover:text-ink-100 max-md:min-h-9 max-md:px-2 max-md:text-[12px]"
                 title={`Nouveau : ${k.label}`}
               >
                 + {k.label.split(" ")[0]}
@@ -286,7 +300,7 @@ export function LibraryView(p: Props) {
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-2 pb-4">
+        <div className={`flex-1 overflow-y-auto px-2 pb-4 ${treeOpen ? "" : "max-md:hidden"}`}>
           <button
             onClick={() => setSelected(null)}
             className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${selected === null ? "bg-white/[0.07] text-ink-100" : "text-ink-300 hover:bg-white/[0.04]"}`}
@@ -310,8 +324,8 @@ export function LibraryView(p: Props) {
 
       {/* Contenu */}
       <section className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-8 py-7">
-          <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="mx-auto max-w-6xl px-4 py-4 md:px-8 md:py-7">
+          <div className="mb-5 flex flex-wrap items-center gap-3 md:mb-6">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-400">
               <button onClick={() => setSelected(null)} className="hover:text-ink-100">
                 Bibliothèque
@@ -334,7 +348,7 @@ export function LibraryView(p: Props) {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={importDialog}
-              className="inline-flex items-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-claude px-4 py-2 text-sm font-medium text-ink-950 shadow-lg shadow-claude/20 max-md:min-h-11 max-md:w-full"
             >
               <Upload size={15} /> Importer des PDF
             </motion.button>
@@ -342,7 +356,7 @@ export function LibraryView(p: Props) {
 
           <AnimatePresence>
             {creating && (
-              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="glass mb-6 flex items-center gap-3 rounded-2xl p-3">
+              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="glass mb-6 flex flex-wrap items-center gap-3 rounded-2xl p-3">
                 <FolderPlus size={17} className="text-claude" />
                 <select
                   value={creating.kind}
@@ -433,7 +447,7 @@ export function LibraryView(p: Props) {
                     </span>
                   </button>
                   <div className="mt-3 flex items-center gap-1 border-t border-white/5 pt-3">
-                    <button onClick={() => p.onGenerate({ pdf: d })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-300 hover:bg-white/5 hover:text-fusion">
+                    <button onClick={() => p.onGenerate({ pdf: d })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-300 hover:bg-white/5 hover:text-fusion max-md:min-h-10 max-md:text-[13px]">
                       <Sparkles size={13} /> Générer
                     </button>
                     <select
@@ -442,7 +456,7 @@ export function LibraryView(p: Props) {
                         await api.updatePdf(d.id, { folderId: e.target.value || null, moveFolder: true }).catch((er) => p.onToast(errorMessage(er)));
                         p.onRefresh();
                       }}
-                      className="min-w-0 flex-1 truncate rounded-lg bg-transparent px-1 py-1 text-xs text-ink-500 outline-none hover:bg-white/5"
+                      className="min-w-0 flex-1 truncate rounded-lg bg-transparent px-1 py-1 text-xs text-ink-500 outline-none hover:bg-white/5 max-md:min-h-10"
                       title="Déplacer"
                     >
                       <option value="">Non classé</option>
@@ -464,7 +478,7 @@ export function LibraryView(p: Props) {
                         Confirmer
                       </button>
                     ) : (
-                      <button onClick={() => setConfirmDel(d.id)} className="rounded-lg p-1.5 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100" title="Supprimer">
+                      <button onClick={() => setConfirmDel(d.id)} className="rounded-lg p-1.5 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100 max-md:p-3" title="Supprimer">
                         <Trash2 size={13} />
                       </button>
                     )}

@@ -290,8 +290,8 @@ function PriceTable({ prices, onChange }: { prices: Price[]; onChange: (p: Price
   };
   const cell = "w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs focus:border-ink-500 focus:outline-none";
   return (
-    <div className="overflow-hidden rounded-xl border border-ink-700">
-      <table className="w-full text-xs">
+    <div className="overflow-x-auto rounded-xl border border-ink-700">
+      <table className="w-full min-w-[520px] text-xs">
         <thead className="bg-ink-900 text-ink-400">
           <tr>
             <th className="px-2 py-2 text-left font-medium">Préfixe du modèle</th>
@@ -375,9 +375,9 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="safe-area flex h-full w-full max-w-3xl animate-fade-in flex-col overflow-hidden border-ink-700 bg-ink-850 shadow-2xl sm:h-auto sm:max-h-[88vh] sm:rounded-2xl sm:border">
-        <div className="flex items-center border-b border-ink-700 px-6 py-4">
+        <div className="flex items-center border-b border-ink-700 px-4 py-2 sm:px-6 sm:py-4">
           <h2 className="text-base font-semibold">Paramètres</h2>
-          <button onClick={onClose} className="ml-auto rounded-md p-1.5 text-ink-400 hover:bg-ink-700 hover:text-ink-100">
+          <button onClick={onClose} aria-label="Fermer" className="touch-target ml-auto rounded-md p-1.5 text-ink-400 hover:bg-ink-700 hover:text-ink-100">
             <X size={17} />
           </button>
         </div>
@@ -600,15 +600,16 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
                 </Field>
               </>
             )}
+            <p className="border-t border-ink-700 pt-4 text-[12.5px] leading-relaxed text-ink-500 md:hidden">{DISCLAIMER}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-ink-700 px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-3 border-t border-ink-700 px-4 py-3 sm:px-6 sm:py-4">
           {error ? <span className="text-xs text-red-300">{error}</span> : <span className="hidden max-w-md text-[10.5px] leading-snug text-ink-500 md:block">{DISCLAIMER}</span>}
-          <button onClick={onClose} className="ml-auto rounded-lg px-4 py-2 text-sm text-ink-300 hover:bg-ink-700">
+          <button onClick={onClose} className="ml-auto rounded-lg px-4 py-2 text-sm text-ink-300 hover:bg-ink-700 max-md:min-h-11">
             Annuler
           </button>
-          <button onClick={save} disabled={saving} className="rounded-lg bg-claude px-4 py-2 text-sm font-medium text-ink-950 hover:brightness-110 disabled:opacity-50">
+          <button onClick={save} disabled={saving} className="rounded-lg bg-claude px-4 py-2 text-sm font-medium text-ink-950 hover:brightness-110 disabled:opacity-50 max-md:min-h-11 max-md:px-6">
             {saving ? <Loader2 size={15} className="animate-spin" /> : "Enregistrer"}
           </button>
         </div>

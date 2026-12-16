@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, Database, FileText, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
 import type { CompressionInfo, Exchange, Source, SourceState, ViewMode } from "../lib/types";
 import { formatChars, prettyModel } from "../lib/format";
@@ -173,12 +173,12 @@ function FusionMessage({ ex, actions }: { ex: Exchange; actions: Actions }) {
 
   return (
     <div className="animate-fade-in">
-      <div className="mb-3 flex items-center gap-1 border-b border-ink-800">
+      <div className="mb-3 flex items-center gap-1 border-b border-ink-800 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
         {(["fusion", "claude", "gemini"] as Source[]).map((s) => (
           <button
             key={s}
             onClick={() => setPicked(s)}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-xs font-medium transition ${
+            className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-xs font-medium transition max-md:min-h-11 max-md:text-[13px] ${
               tab === s ? "text-ink-100" : "border-transparent text-ink-500 hover:text-ink-300"
             }`}
             style={tab === s ? { borderColor: META[s].color } : undefined}
@@ -235,12 +235,36 @@ function SourcePanel({ ex, source, actions, showActions }: { ex: Exchange; sourc
 
 function SplitView({ ex, actions }: { ex: Exchange; actions: Actions }) {
   const showFusion = ex.fusion.status !== "idle" || !!ex.fusion.text;
+  // Téléphone : les deux réponses côte à côte deviennent deux cartes qu'on fait glisser.
+  const track = useRef<HTMLDivElement>(null);
+  const [slide, setSlide] = useState(0);
   return (
     <div className="flex animate-fade-in flex-col gap-3">
       {ex.statusMessage && <StatusLine message={ex.statusMessage} />}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <SourcePanel ex={ex} source="claude" actions={actions} />
-        <SourcePanel ex={ex} source="gemini" actions={actions} />
+      <div
+        ref={track}
+        onScroll={(e) => setSlide(e.currentTarget.scrollLeft > e.currentTarget.clientWidth * 0.4 ? 1 : 0)}
+        className="grid grid-cols-1 gap-3 xl:grid-cols-2 max-md:-mx-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:scroll-px-4 max-md:px-4 max-md:[scrollbar-width:none]"
+      >
+        {(["claude", "gemini"] as const).map((src) => (
+          <div key={src} className="min-w-0 max-md:w-[88%] max-md:shrink-0 max-md:snap-start">
+            <SourcePanel ex={ex} source={src} actions={actions} />
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center justify-center gap-2 md:hidden">
+        {(["claude", "gemini"] as const).map((src, i) => (
+          <button
+            key={src}
+            onClick={() => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: "smooth" })}
+            className="flex min-h-8 items-center gap-1.5 px-2 text-[12.5px]"
+            style={{ color: slide === i ? META[src].color : "var(--color-ink-500)" }}
+          >
+            <span className="h-1.5 rounded-full transition-all" style={{ width: slide === i ? 18 : 6, background: "currentColor" }} />
+            {META[src].label}
+          </button>
+        ))}
+        <span className="text-[12px] text-ink-500">{slide + 1}/2</span>
       </div>
       {showFusion ? (
         <SourcePanel ex={ex} source="fusion" actions={actions} showActions />

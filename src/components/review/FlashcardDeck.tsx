@@ -131,9 +131,9 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
         <p className="text-ink-400">
           {sum} révision{sum > 1 ? "s" : ""} · {tally[2] + tally[3]} réussie{tally[2] + tally[3] > 1 ? "s" : ""} du premier coup ou presque
         </p>
-        <div className="flex gap-3">
+        <div className="grid grid-cols-4 gap-2 px-4 sm:flex sm:gap-3 sm:px-0">
           {RATINGS.map((r, i) => (
-            <div key={r.r} className={`rounded-xl px-4 py-2 text-center ring-1 ${r.cls}`}>
+            <div key={r.r} className={`rounded-xl px-2 py-2 text-center ring-1 sm:px-4 ${r.cls}`}>
               <div className="text-xl font-semibold">{tally[i]}</div>
               <div className="text-[11px]">{r.label}</div>
             </div>
@@ -151,20 +151,20 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 px-6 py-3">
-        <button onClick={onExit} className="rounded-lg p-1.5 text-ink-400 hover:bg-white/5 hover:text-ink-100">
+      <div className="flex items-center gap-3 px-3 py-2 md:px-6 md:py-3">
+        <button onClick={onExit} className="touch-target rounded-lg p-1.5 text-ink-400 hover:bg-white/5 hover:text-ink-100" aria-label="Retour">
           <ArrowLeft size={17} />
         </button>
-        <span className="text-sm text-ink-300">{title}</span>
-        <div className="mx-4 h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800">
+        <span className="min-w-0 max-w-[40%] truncate text-sm text-ink-300">{title}</span>
+        <div className="mx-1 h-1.5 min-w-10 flex-1 md:mx-4 overflow-hidden rounded-full bg-ink-800">
           <motion.div className="h-full rounded-full bg-gradient-to-r from-claude via-fusion to-gemini" animate={{ width: `${progress * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} />
         </div>
-        <span className="font-mono text-xs text-ink-400">
+        <span className="shrink-0 font-mono text-xs text-ink-400">
           {queue.length} restante{queue.length > 1 ? "s" : ""}
         </span>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-6">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-4 md:px-6 md:pb-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={card.id + card.reps}
@@ -180,7 +180,7 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
               transition={{ type: "spring", stiffness: 180, damping: 22 }}
               onClick={() => setFlipped((f) => !f)}
             >
-              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[320px] flex-col rounded-3xl p-8 shadow-2xl">
+              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-3xl p-5 shadow-2xl md:min-h-[320px] md:p-8">
                 <span className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                   {card.kind === "cloze" ? "Texte à trous" : "Question"}
                   {card.state === 0 && <span className="ml-2 rounded bg-claude/20 px-1.5 py-0.5 text-claude">nouvelle</span>}
@@ -188,9 +188,12 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
                 <div className="flex flex-1 items-center">
                   <Markdown text={front} />
                 </div>
-                <span className="mt-4 text-center text-xs text-ink-500">Espace pour retourner</span>
+                <span className="mt-4 text-center text-xs text-ink-500">
+                  <span className="md:hidden">Touche la carte pour la retourner</span>
+                  <span className="max-md:hidden">Espace pour retourner</span>
+                </span>
               </div>
-              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[320px] flex-col rounded-3xl p-8 shadow-2xl [transform:rotateY(180deg)]">
+              <div className="glass backface-hidden [grid-area:1/1] flex min-h-[260px] flex-col rounded-3xl p-5 shadow-2xl md:min-h-[320px] md:p-8 [transform:rotateY(180deg)]">
                 <span className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-saver">
                   Réponse
                   {card.page && card.pdf_id && (
@@ -213,10 +216,10 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
           </motion.div>
         </AnimatePresence>
 
-        <div className="mt-8 h-16">
+        <div className="mt-5 min-h-16 w-full max-w-2xl md:mt-8 md:h-16 md:w-auto">
           <AnimatePresence mode="wait">
             {flipped ? (
-              <motion.div key="rate" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex gap-3">
+              <motion.div key="rate" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid grid-cols-4 gap-2 md:flex md:gap-3">
                 {RATINGS.map((r, i) => (
                   <motion.button
                     key={r.r}
@@ -224,11 +227,12 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
                     whileTap={{ scale: 0.94 }}
                     disabled={busy}
                     onClick={() => rate(r.r)}
-                    className={`flex w-28 flex-col items-center rounded-2xl px-3 py-2 ring-1 transition ${r.cls}`}
+                    className={`flex min-h-14 flex-col items-center justify-center rounded-2xl px-1 py-2 ring-1 transition md:w-28 md:px-3 ${r.cls}`}
                   >
                     <span className="text-sm font-semibold">{r.label}</span>
                     <span className="text-[11px] opacity-80">
-                      {formatInterval(card.intervals[i])} · <kbd className="font-mono">{r.key}</kbd>
+                      {formatInterval(card.intervals[i])}
+                      <span className="max-md:hidden"> · <kbd className="font-mono">{r.key}</kbd></span>
                     </span>
                   </motion.button>
                 ))}
@@ -242,7 +246,7 @@ export function FlashcardDeck({ cards, title, onExit, onReviewed, onOpenPage, on
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setFlipped(true)}
-                className="inline-flex items-center gap-2 rounded-2xl bg-ink-100 px-6 py-3 text-sm font-semibold text-ink-950"
+                className="inline-flex items-center gap-2 rounded-2xl bg-ink-100 px-6 py-3 text-sm font-semibold text-ink-950 max-md:min-h-14 max-md:w-full max-md:justify-center max-md:text-[15px]"
               >
                 <RotateCcw size={15} /> Afficher la réponse
               </motion.button>
