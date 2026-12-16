@@ -479,7 +479,7 @@ pub fn dashboard(conn: &Connection) -> AppResult<Dashboard> {
             "SELECT (reviewed_at - (reviewed_at % 86400000)) AS d, COUNT(*) FROM review_log
              WHERE reviewed_at >= ?1 GROUP BY d ORDER BY d",
         )?;
-        let rows = st.query_map(params![today - 29 * DAY_MS], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+        let rows = st.query_map(params![today - 364 * DAY_MS], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
         for r in rows {
             reviews_by_day.push(r?);
         }

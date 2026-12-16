@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, BookOpen, Brain, Database, Eye, FileText, FoldVertical, Merge, Paperclip, Plus, Scissors, Square, X, Zap } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, Database, Eye, FoldVertical, Merge, Paperclip, Plus, Scissors, Square, X, Zap } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import type { Attachment, ChatFlags, ImageData, KeyStatus, PdfDoc, PendingImage, Settings } from "../lib/types";
+import { CoverImage } from "./PdfCover";
 import { extractPdfPagesFromBytes, readDroppedFile, renderPdfPagesAsImages } from "../lib/extract";
 import { api } from "../lib/api";
 import { LogoPulse } from "./Greeting";
@@ -146,6 +147,8 @@ export function Composer(p: Props) {
     if (images.length) p.onAddImages(images);
   };
 
+  // Couverture des PDF joints depuis la Bibliothèque (clé : nom de la pièce jointe).
+  const [libCovers, setLibCovers] = useState<Record<string, PdfDoc>>({});
   const attachLibraryPdf = async (pdf: PdfDoc) => {
     setLibMenuOpen(false);
     setReading(`Lecture de ${pdf.title}…`);
@@ -165,7 +168,9 @@ export function Composer(p: Props) {
           .map((t, idx) => (t ? `[Page ${idx + 1}]\n${t}` : ""))
           .filter(Boolean)
           .join("\n\n");
-        setAttachments((a) => [...a, { name: pdf.file_name || `${pdf.title}.pdf`, content }]);
+        const name = pdf.file_name || `${pdf.title}.pdf`;
+        setLibCovers((c) => ({ ...c, [name]: pdf }));
+        setAttachments((a) => [...a, { name, content }]);
       }
     } catch (e) {
       p.onError(e instanceof Error ? e.message : String(e));
@@ -282,10 +287,18 @@ export function Composer(p: Props) {
             {attachments.map((a, i) => {
               const big = a.content.length > OFFCONTEXT;
               return (
-                <div key={i} className="group flex items-center gap-2 rounded-xl border border-ink-700 bg-ink-800 py-1.5 pl-3 pr-1.5 text-xs">
-                  <FileText size={13} className="text-ink-400" />
-                  <span className="max-w-[200px] truncate">{a.name}</span>
-                  <span className="text-ink-500">{formatChars(a.content.length)}</span>
+                <div key={i} className="group flex items-center gap-2.5 rounded-xl border border-ink-700 bg-ink-800 py-1.5 pl-2 pr-1.5 text-xs">
+                  {libCovers[a.name] ? (
+                    <span className="pdf-cover block h-9 w-7 shrink-0 overflow-hidden rounded-[2px]">
+                      <CoverImage id={libCovers[a.name].id} size={libCovers[a.name].size} />
+                    </span>
+                  ) : (
+                    <span className="mini-sheet" aria-hidden />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block max-w-[200px] truncate text-ink-100">{a.name}</span>
+                    <span className="block text-[10.5px] text-ink-500">{formatChars(a.content.length)}</span>
+                  </span>
                   {big && p.settings?.offcontext_enabled && (
                     <span title="Sera indexé en FTS5 : seuls les extraits pertinents partiront à chaque question">
                       <Database size={11} className="text-gemini" />
@@ -410,8 +423,13 @@ export function Composer(p: Props) {
                         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs text-ink-200"
                         title="Joindre le contenu de ce PDF au message"
                       >
-                        <FileText size={13} className="shrink-0 text-claude" />
-                        <span className="truncate">{d.title}</span>
+                        <span className="pdf-cover block h-9 w-7 shrink-0 overflow-hidden rounded-[2px]">
+                          <CoverImage id={d.id} size={d.size} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate">{d.title}</span>
+                          <span className="block text-[10.5px] text-ink-500">{d.pages ? `${d.pages} pages` : "PDF"}</span>
+                        </span>
                       </button>
                       {p.onOpenPdf && (
                         <button
@@ -504,7 +522,9 @@ export function Composer(p: Props) {
                       }}
                       className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 text-left text-[15px] text-ink-200"
                     >
-                      <FileText size={17} className="shrink-0 text-claude" />
+                      <span className="pdf-cover block h-10 w-8 shrink-0 overflow-hidden rounded-[2px]">
+                        <CoverImage id={d.id} size={d.size} />
+                      </span>
                       <span className="truncate">{d.title}</span>
                     </button>
                     {p.onOpenPdf && (

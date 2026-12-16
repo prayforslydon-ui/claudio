@@ -1,4 +1,5 @@
 import { createContext, memo, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -10,10 +11,13 @@ import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { Activity, AlertTriangle, AppWindow, Check, ChevronDown, Code2, Copy, Pill, ShieldAlert, Shapes, Stethoscope } from "lucide-react";
 import { motion } from "motion/react";
 import { normalizeMath } from "../lib/format";
+import { pdfPageImage } from "../lib/thumbs";
 import { copyText } from "../lib/bridge";
 
 /** Clic sur une citation [p. 14] : saute à la page dans le lecteur PDF ouvert. */
 export const CitationContext = createContext<((page: number) => void) | null>(null);
+/** PDF auquel renvoient les citations « p. N » (pour afficher la page au survol). */
+export const CitationPdfContext = createContext<{ id: string; size: number } | null>(null);
 
 /** Contenu affichable dans le panneau d'aperçu (équivalent des « artifacts »). */
 export interface PreviewArtifact {
@@ -223,18 +227,47 @@ export function preprocess(md: string): string {
 
 function Citation({ href, children }: { href: string; children: ReactNode }) {
   const jump = useContext(CitationContext);
+  const pdf = useContext(CitationPdfContext);
   const page = Number(href.slice("#page-".length));
+  const [peek, setPeek] = useState<string | null | "loading">(null);
+  const [open, setOpen] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const show = (e: { currentTarget: HTMLElement }) => {
+    if (!pdf) return;
+    // Bulle en position fixe, recalée dans la fenêtre ; sous la citation s'il manque de place au-dessus.
+    const r = e.currentTarget.getBoundingClientRect();
+    const W = 190;
+    const H = 300;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - W / 2), window.innerWidth - W - 8);
+    setOpen(r.top > H + 16 ? { left, bottom: window.innerHeight - r.top + 8 } : { left, top: r.bottom + 8 });
+    if (peek === null) {
+      setPeek("loading");
+      pdfPageImage(pdf.id, pdf.size, page).then(setPeek, () => setPeek(null));
+    }
+  };
   return (
     <a
       href={href}
-      className="cite-page"
-      title={jump ? `Aller à la page ${page} du PDF` : `Page ${page} du polycopié`}
+      className="cite-page relative"
+      title={pdf ? undefined : jump ? `Aller à la page ${page} du PDF` : `Page ${page} du polycopié`}
+      onMouseEnter={show}
+      onMouseLeave={() => setOpen(null)}
+      onFocus={show}
+      onBlur={() => setOpen(null)}
       onClick={(e) => {
         e.preventDefault();
         jump?.(page);
       }}
     >
       {children}
+      {pdf &&
+        open &&
+        createPortal(
+          <span className="page-peek" role="tooltip" style={open}>
+            {typeof peek === "string" && peek !== "loading" ? <img src={peek} alt={`Page ${page}`} /> : <span className="page-thumb block aspect-[3/4] animate-pulse-soft" />}
+            <span className="page-peek-cap">Page {page}{jump ? " · clique pour l'ouvrir" : ""}</span>
+          </span>,
+          document.body,
+        )}
     </a>
   );
 }

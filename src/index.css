@@ -183,6 +183,146 @@ body {
 }
 .pdf-sheet + .pdf-sheet { background: #f1efe8; }
 
+/* Ruban marque-page (progression d'un polycopié), bout en V. */
+.bookmark-ribbon {
+  background: linear-gradient(90deg, #b8553a, #d97757 45%, #c4623f);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 5px), 0 100%);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+  transition: height 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Chemise cartonnée (dossiers) : dos avec onglet, rabat devant. */
+.folder-back {
+  background: #3a3128;
+  border: 1px solid rgb(255 225 190 / 0.07);
+  border-radius: 3px 10px 10px 10px;
+}
+.folder-back::before {
+  content: attr(data-tab);
+  position: absolute; left: -1px; top: -15px; height: 16px; min-width: 38%; padding: 0 10px;
+  background: #3a3128; border: 1px solid rgb(255 225 190 / 0.07); border-bottom: 0; border-radius: 7px 9px 0 0;
+  font-size: 10px; line-height: 15px; color: rgb(255 230 200 / 0.45); white-space: nowrap;
+}
+.folder-front {
+  background: linear-gradient(180deg, #4a3e31, #403528);
+  border: 1px solid rgb(255 225 190 / 0.1);
+  border-radius: 4px 4px 10px 10px;
+  box-shadow: 0 -6px 14px -8px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 235 205 / 0.08);
+  transform-origin: bottom center;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .folder-front { transform: perspective(600px) rotateX(-9deg); }
+
+/* Fiche bristol : papier crème, lignes bleues, marge rouge (ou petits carreaux en sciences). */
+.bristol {
+  --line: 22px;
+  color: #2b2a27;
+  background:
+    linear-gradient(90deg, transparent 30px, rgb(220 80 80 / 0.45) 30px 31px, transparent 31px),
+    repeating-linear-gradient(180deg, transparent 0 calc(var(--line) - 1px), rgb(90 140 210 / 0.28) calc(var(--line) - 1px) var(--line)) 0 34px / 100% calc(100% - 34px) no-repeat,
+    #f5f0e4;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 10px 24px -12px rgb(0 0 0 / 0.8);
+}
+.bristol.grid-paper {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 10px, rgb(90 140 210 / 0.16) 10px 11px),
+    repeating-linear-gradient(180deg, transparent 0 10px, rgb(90 140 210 / 0.16) 10px 11px),
+    #f5f0e4;
+  --line: 22px;
+}
+.bristol .bristol-text { font-family: var(--font-serif); font-size: 13.5px; line-height: var(--line); color: #4a473f; }
+.postit-corner {
+  position: absolute; top: 0; right: 0; width: 26px; height: 26px;
+  background: linear-gradient(225deg, #1c1b1a 50%, #f2d35b 50%);
+  border-bottom-left-radius: 3px; box-shadow: -2px 2px 3px rgb(0 0 0 / 0.25);
+}
+
+/* Paquet de cartes (révision) */
+.deck-card { background: #f5f0e4; border-radius: 5px; box-shadow: 0 1px 0 rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.08); }
+.deck-due { background: #f5f0e4; border-top: 3px solid var(--color-claude); }
+
+/* Copie d'examen : agrafe et note entourée au stylo rouge. */
+.exam-copy .staple {
+  position: absolute; left: 12px; top: 10px; width: 22px; height: 4px; border-radius: 2px; transform: rotate(-38deg);
+  background: linear-gradient(180deg, #c9c6bf, #8d8a83); box-shadow: 0 1px 1px rgb(0 0 0 / 0.35);
+}
+.grade-circle {
+  display: grid; place-items: center; width: 58px; height: 50px; padding-top: 2px;
+  font-family: var(--font-serif); font-style: italic; font-size: 20px; line-height: 1; color: #c0392b;
+  border: 2px solid rgb(192 57 43 / 0.85); border-radius: 50% 46% 52% 48% / 55% 50% 50% 45%; transform: rotate(-9deg);
+}
+.grade-circle small { font-size: 11px; margin-top: 1px; }
+
+/* Post-it (séances du planning) : bande adhésive en haut, coin qui se soulève. */
+.postit {
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 0.06), transparent 18px),
+    var(--postit, #ecd98c);
+  border-radius: 2px 2px 3px 14px / 2px 2px 3px 6px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.15), 4px 10px 14px -10px rgb(0 0 0 / 0.75);
+}
+
+/* Éphéméride (examens) */
+.ephemeride {
+  display: flex; flex-direction: column; align-items: center; width: 50px; overflow: hidden; padding-bottom: 4px;
+  background: #f5f0e4; border-radius: 5px; box-shadow: 0 1px 0 rgb(0 0 0 / 0.2), 0 6px 12px -8px rgb(0 0 0 / 0.8);
+}
+.ephemeride-top {
+  position: relative; width: 100%; padding: 4px 0 2px; text-align: center;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fff;
+}
+.ephemeride-top::before, .ephemeride-top::after {
+  content: ""; position: absolute; top: -3px; width: 4px; height: 7px; border-radius: 2px; background: #4a4740;
+}
+.ephemeride-top::before { left: 12px; }
+.ephemeride-top::after { right: 12px; }
+
+/* Calendrier de régularité : une teinte (orange Claude), de vide à plein. */
+.heat-0 { background: rgb(255 255 255 / 0.05); }
+.heat-1 { background: color-mix(in srgb, var(--color-claude) 28%, var(--color-ink-800)); }
+.heat-2 { background: color-mix(in srgb, var(--color-claude) 50%, var(--color-ink-800)); }
+.heat-3 { background: color-mix(in srgb, var(--color-claude) 75%, var(--color-ink-800)); }
+.heat-4 { background: var(--color-claude); }
+
+/* Étagère de livres (progression par matière) */
+.book {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.35), transparent 14%, rgb(255 255 255 / 0.08) 30%, transparent 46%, transparent 84%, rgb(0 0 0 / 0.3)),
+    var(--spine);
+  border-radius: 3px 3px 1px 1px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 2px 0 3px rgb(0 0 0 / 0.35);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.book-gilt {
+  background: linear-gradient(180deg, rgb(226 190 120 / 0.55), rgb(226 190 120 / 0.28));
+  border-top: 1px solid rgb(240 210 150 / 0.8);
+  border-radius: 0 0 1px 1px;
+}
+.book-band { height: 3px; background: rgb(232 200 140 / 0.55); box-shadow: 0 1px 0 rgb(0 0 0 / 0.3); }
+.book-title {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  font-family: var(--font-serif); font-size: 13px; line-height: 1.1; color: #f3e6d4; text-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; padding: 0 2px;
+}
+.shelf-plank {
+  height: 12px; margin-top: -1px; border-radius: 2px;
+  background: linear-gradient(180deg, #5a4633, #3e3024 70%, #2a2119);
+  box-shadow: 0 8px 16px -8px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 230 200 / 0.15);
+}
+
+/* Ticket de transcription (cours enregistré) : bord perforé à gauche. */
+.ticket {
+  position: relative;
+  background: #efe9dc;
+  color: #2b2a27;
+  border-radius: 4px;
+  -webkit-mask: radial-gradient(circle 5px at 0 50%, transparent 98%, #000) left / 100% 16px repeat-y;
+          mask: radial-gradient(circle 5px at 0 50%, transparent 98%, #000) left / 100% 16px repeat-y;
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.8);
+}
+.ticket .ticket-text { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: #4a473f; }
+
 /* Bordure animée « en réflexion » (barre de saisie pendant la génération). */
 .thinking-border { position: relative; }
 .thinking-border::before {
@@ -230,6 +370,30 @@ body {
   color: var(--color-gemini) !important; background: color-mix(in srgb, var(--color-gemini) 14%, transparent);
   transition: background 0.15s, transform 0.15s;
 }
+/* Petite feuille (pièce jointe sans couverture) : lignes de texte et coin corné. */
+.mini-sheet {
+  position: relative; display: block; flex-shrink: 0; width: 26px; height: 34px; border-radius: 2px;
+  background:
+    linear-gradient(#cfc9bc, #cfc9bc) 5px 9px / 12px 2px no-repeat,
+    repeating-linear-gradient(180deg, #ddd8cc 0 2px, transparent 2px 5px) 5px 14px / 16px 15px no-repeat,
+    #f5f0e4;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+.mini-sheet::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 8px; height: 8px;
+  background: linear-gradient(225deg, transparent 50%, #d6cfbf 50%);
+}
+
+/* Aperçu de la page citée, au survol d'une citation « p. N ». */
+.page-peek {
+  position: fixed; z-index: 80; width: 190px; padding: 6px; pointer-events: none;
+  background: var(--color-ink-750); border: 1px solid rgb(255 255 255 / 0.12); border-radius: 10px;
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.8);
+  animation: fade-in 0.18s ease-out both;
+}
+.page-peek img { display: block; width: 100%; border-radius: 3px; background: #fff; }
+.page-peek-cap { display: block; padding: 5px 2px 0; font-size: 11px; font-weight: 500; color: var(--color-ink-300); white-space: nowrap; }
 .cite-page:hover { background: color-mix(in srgb, var(--color-gemini) 26%, transparent); transform: translateY(-1px); }
 
 .mermaid-box { margin: 1.2em 0; padding: 1em; border-radius: 14px; background: var(--color-ink-950); border: 1px solid var(--color-ink-700); overflow-x: auto; }

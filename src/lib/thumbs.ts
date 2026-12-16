@@ -35,16 +35,29 @@ async function dbPut(key: string, value: string) {
   db.transaction(STORE, "readwrite").objectStore(STORE).put(value, key);
 }
 
-async function render(pdfId: string): Promise<string> {
+/** Dernier PDF lu : survoler plusieurs citations du même cours ne relit pas le fichier. */
+let lastBytes: { id: string; bytes: Promise<ArrayBuffer> } | null = null;
+function readBytes(pdfId: string) {
+  if (lastBytes?.id !== pdfId) {
+    const bytes = api.readPdf(pdfId);
+    lastBytes = { id: pdfId, bytes };
+    bytes.catch(() => {
+      if (lastBytes?.bytes === bytes) lastBytes = null;
+    });
+  }
+  return lastBytes.bytes;
+}
+
+async function render(pdfId: string, pageNo: number, width: number): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const buf = await api.readPdf(pdfId);
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+  // pdf.js détache le tampon qu'on lui donne : on lui passe une copie.
+  const doc = await pdfjs.getDocument({ data: new Uint8Array((await readBytes(pdfId)).slice(0)) }).promise;
   try {
-    const page = await doc.getPage(1);
+    const page = await doc.getPage(Math.min(Math.max(1, pageNo), doc.numPages));
     const vp1 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: WIDTH / vp1.width });
+    const vp = page.getViewport({ scale: width / vp1.width });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(vp.width);
     canvas.height = Math.round(vp.height);
@@ -60,9 +73,7 @@ async function render(pdfId: string): Promise<string> {
   }
 }
 
-/** URL (data:) de la couverture ; la clé inclut la taille pour se renouveler si le fichier change. */
-export async function pdfCover(pdfId: string, size: number): Promise<string> {
-  const key = `${pdfId}:${size}`;
+async function cached(key: string, make: () => Promise<string>): Promise<string> {
   const hit = memory.get(key);
   if (hit) return hit;
   const stored = await dbGet(key).catch(() => undefined);
@@ -70,10 +81,20 @@ export async function pdfCover(pdfId: string, size: number): Promise<string> {
     memory.set(key, stored);
     return stored;
   }
-  const job = queue.then(() => render(pdfId));
+  const job = queue.then(make);
   queue = job.catch(() => undefined);
   const url = await job;
   memory.set(key, url);
   dbPut(key, url).catch(() => undefined);
   return url;
+}
+
+/** URL (data:) de la couverture ; la clé inclut la taille pour se renouveler si le fichier change. */
+export function pdfCover(pdfId: string, size: number): Promise<string> {
+  return cached(`${pdfId}:${size}`, () => render(pdfId, 1, WIDTH));
+}
+
+/** Miniature d'une page précise (aperçu des citations « p. 4 »). */
+export function pdfPageImage(pdfId: string, size: number, page: number): Promise<string> {
+  return cached(`${pdfId}:${size}:p${page}`, () => render(pdfId, page, 420));
 }

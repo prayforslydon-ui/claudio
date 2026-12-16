@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AlertTriangle, Database, FileText, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
+import { AlertTriangle, Database, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
 import type { CompressionInfo, Exchange, Source, SourceState, ViewMode } from "../lib/types";
 import { formatChars, prettyModel } from "../lib/format";
 import { CopyButton, Markdown } from "./Markdown";
@@ -43,10 +43,12 @@ function UserBubble({ ex, onResendRaw, disabled }: { ex: Exchange; onResendRaw: 
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
           {ex.input.attachments.map((a, i) => (
             <div key={i} className="flex flex-col items-end gap-1">
-              <div className="flex items-center gap-2 rounded-xl border border-ink-700 bg-ink-850 px-3 py-2 text-xs">
-                <FileText size={14} className="text-ink-400" />
-                <span className="max-w-[220px] truncate text-ink-200">{a.name}</span>
-                <span className="text-ink-500">{formatChars(a.chars)}</span>
+              <div className="flex items-center gap-2.5 rounded-xl border border-ink-700 bg-ink-850 py-2 pl-2.5 pr-3 text-xs">
+                <span className="mini-sheet" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block max-w-[220px] truncate text-ink-200">{a.name}</span>
+                  <span className="block text-[10.5px] text-ink-500">{formatChars(a.chars)}</span>
+                </span>
                 {a.offcontext && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-gemini/15 px-1.5 py-0.5 text-[10px] text-gemini" title="Indexé en FTS5 : seuls les extraits pertinents sont envoyés">
                     <Database size={10} /> hors-contexte

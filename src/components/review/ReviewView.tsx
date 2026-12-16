@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { isRemote } from "../../lib/bridge";
-import { Check, ClipboardList, Clock, Download, GraduationCap, Layers3, NotebookPen, Pencil, Play, Plus, RotateCcw, Search, Stethoscope, Trash2, X } from "lucide-react";
+import { Check, ClipboardList, Clock, Download, GraduationCap, Layers3, NotebookPen, Pencil, Play, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { api, errorMessage } from "../../lib/api";
 import type { Card, CardFilter, ExerciseSet, Folder, MissedQuestion, Quiz } from "../../lib/types";
 import { ExerciseRunner } from "./ExerciseRunner";
 import { FlashcardDeck, formatInterval } from "./FlashcardDeck";
 import { QuizRunner } from "./QuizRunner";
+import { isScienceFolder } from "../../lib/paper";
 
 type Tab = "cards" | "quiz" | "exercises" | "missed";
 type Session =
@@ -23,6 +24,67 @@ interface Props {
   onOpenPage: (pdfId: string, page: number) => void;
   onToast: (msg: string, kind?: "error" | "info") => void;
   onDueChanged: () => void;
+}
+
+/** Paquet de cartes posé sur la table : l'épaisseur suit le nombre de cartes, celles à réviser dépassent. */
+function DeckPile({ total, due }: { total: number; due: number }) {
+  const layers = Math.min(7, Math.max(1, Math.ceil(total / 6)));
+  const out = Math.min(3, due);
+  return (
+    <div aria-hidden className="relative h-[78px] w-[104px] shrink-0 max-md:hidden">
+      {Array.from({ length: layers }, (_, i) => (
+        <span key={i} className="deck-card absolute inset-x-0 bottom-0 h-[62px]" style={{ transform: `translateY(${-i * 2.5}px)` }} />
+      ))}
+      {Array.from({ length: out }, (_, i) => (
+        <span
+          key={"d" + i}
+          className="deck-card deck-due absolute inset-x-0 bottom-0 h-[62px]"
+          style={{ transform: `translate(${12 + i * 5}px, ${-layers * 2.5 + 4 - i * 2}px) rotate(${5 + i * 3}deg)`, zIndex: 0 }}
+        />
+      ))}
+      <span className="deck-card absolute inset-x-0 bottom-0 z-10 grid h-[62px] place-items-center font-serif text-[22px] text-[#2b2a27]" style={{ transform: `translateY(${-layers * 2.5}px)` }}>
+        {total}
+      </span>
+    </div>
+  );
+}
+
+/** Copie d'examen (QCM ou série d'exercices) : papier selon la matière, agrafe, note entourée en rouge. */
+function ExamCopy(p: {
+  science: boolean;
+  kind: string;
+  title: string;
+  meta: string;
+  grade: number | null;
+  action: string;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <motion.div
+      variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+      className={`bristol exam-copy ${p.science ? "grid-paper" : ""} group relative flex min-h-[190px] flex-col px-5 pb-4 pl-11 pt-6 transition duration-300 hover:-translate-y-1 hover:rotate-[0.4deg]`}
+    >
+      <span aria-hidden className="staple" />
+      <span className="text-[10.5px] uppercase tracking-[0.14em] text-[#8a8478]">{p.kind}</span>
+      <p className="mt-1 line-clamp-2 pr-16 font-serif text-[17px] leading-[22px] text-[#1f1e1c]">{p.title}</p>
+      <p className="mt-1 text-[12px] leading-[22px] text-[#6b665c]">{p.meta}</p>
+      {p.grade != null && (
+        <span className="grade-circle absolute right-4 top-4" title={`${p.grade.toLocaleString("fr-FR")} sur 20`}>
+          {Math.round(p.grade * 10) / 10}
+          <small>/20</small>
+        </span>
+      )}
+      <div className="mt-auto flex items-center gap-2 pt-4">
+        <motion.button whileTap={{ scale: 0.96 }} onClick={p.onOpen} className="inline-flex items-center gap-2 rounded-md bg-[#2b2a27] px-3.5 py-1.5 text-[13px] font-medium text-[#f5f0e4] transition hover:bg-[#1f1e1c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
+          <Play size={12} fill="currentColor" /> {p.action}
+        </motion.button>
+        <button onClick={p.onDelete} className="ml-auto rounded-md p-1.5 text-[#8a8478] opacity-0 transition hover:text-red-700 group-hover:opacity-100 focus-visible:opacity-100" title="Supprimer">
+          <Trash2 size={14} />
+        </button>
+      </div>
+    </motion.div>
+  );
 }
 
 /** Texte à trous affiché dans la liste : la réponse surlignée à la place de {{…}}. */
@@ -58,6 +120,7 @@ function DeckBar({ due, fresh, total }: { due: number; fresh: number; total: num
 }
 
 export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToast, onDueChanged }: Props) {
+  const isScience = (folderId: string | null) => isScienceFolder(folders, folderId);
   const [tab, setTab] = useState<Tab>("cards");
   const [cards, setCards] = useState<Card[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -245,6 +308,7 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
               </aside>
               <section className="min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6">
                 <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass mb-6 flex items-center gap-6 rounded-xl p-6 max-md:flex-col max-md:items-stretch max-md:gap-4 max-md:p-5">
+                  <DeckPile total={current.total} due={current.due} />
                   <div className="flex-1">
                     <h2 className="font-serif text-2xl">{deckName}</h2>
                     <p className="mt-1 text-sm text-ink-400">
@@ -363,36 +427,22 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
           {tab === "quiz" && (
             <section className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
               {quizzes.length === 0 && <p className="py-16 text-center text-sm text-ink-500">Aucun QCM pour l'instant. Ouvre un PDF et clique sur « Générer » → Série de QRM ou Dossier clinique.</p>}
-              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5">
                 {quizzes.map((q) => (
-                  <motion.div key={q.id} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4">
-                    <div className="flex items-start gap-3">
-                      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${q.kind === "cas" ? "bg-alerte/15 text-alerte" : "bg-traitement/15 text-traitement"}`}>
-                        {q.kind === "cas" ? <Stethoscope size={18} /> : <ClipboardList size={18} />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-sm font-medium text-ink-100">{q.title}</p>
-                        <p className="mt-0.5 text-[11px] text-ink-500">
-                          {q.kind === "cas" ? "Dossier progressif" : "QRM"} · {q.data.questions.length} questions
-                          {q.attempts > 0 && ` · moy. ${Math.round((q.avg_score ?? 0) * 100)} %`}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-4 flex items-center gap-2">
-                      <motion.button whileTap={{ scale: 0.96 }} onClick={() => setSession({ type: "quiz", quiz: q })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink-100 py-2 text-sm font-semibold text-ink-950">
-                        <Play size={13} fill="currentColor" /> {q.attempts ? "Refaire" : "Commencer"}
-                      </motion.button>
-                      <button
-                        onClick={async () => {
-                          await api.deleteQuiz(q.id).catch((e) => onToast(errorMessage(e)));
-                          reload();
-                        }}
-                        className="rounded-xl p-2 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </motion.div>
+                  <ExamCopy
+                    key={q.id}
+                    science={isScience(q.folder_id)}
+                    kind={q.kind === "cas" ? "Dossier progressif" : "QCM"}
+                    title={q.title}
+                    meta={`${q.data.questions.length} questions · ${q.attempts ? `${q.attempts} essai${q.attempts > 1 ? "s" : ""}` : "jamais fait"}`}
+                    grade={q.attempts > 0 && q.avg_score != null ? q.avg_score * 20 : null}
+                    action={q.attempts ? "Refaire" : "Commencer"}
+                    onOpen={() => setSession({ type: "quiz", quiz: q })}
+                    onDelete={async () => {
+                      await api.deleteQuiz(q.id).catch((e) => onToast(errorMessage(e)));
+                      reload();
+                    }}
+                  />
                 ))}
               </motion.div>
             </section>
@@ -405,44 +455,25 @@ export function ReviewView({ folders, openQuiz, openExercises, onOpenPage, onToa
                   Aucune série d'exercices pour l'instant. Ouvre un PDF ou une fiche, clique sur « Générer » → Exercices interactifs.
                 </p>
               )}
-              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+              <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }} className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5">
                 {exerciseSets.map((x) => {
                   const n = x.data.exercises?.length ?? 0;
                   const answered = (x.answers ?? []).filter((a) => a.text?.trim() || a.images?.length).length;
                   return (
-                    <motion.div key={x.id} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} whileHover={{ y: -3 }} className="glass group flex flex-col rounded-2xl p-4">
-                      <div className="flex items-start gap-3">
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fusion/15 text-fusion">
-                          <NotebookPen size={18} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-sm font-medium text-ink-100">{x.title}</p>
-                          <p className="mt-0.5 text-[11px] text-ink-500">
-                            {n} exercices · {x.correction ? "corrigée" : answered ? `${answered}/${n} répondus` : "à faire"}
-                          </p>
-                        </div>
-                        {x.score != null && <span className="rounded-lg bg-saver/15 px-2 py-0.5 text-xs font-semibold text-saver">{x.score.toLocaleString("fr-FR")}/20</span>}
-                      </div>
-                      <div className="mt-4 flex items-center gap-2">
-                        <motion.button
-                          whileTap={{ scale: 0.96 }}
-                          onClick={() => setSession({ type: "exercises", set: x })}
-                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink-100 py-2 text-sm font-semibold text-ink-950"
-                        >
-                          <Play size={13} fill="currentColor" /> {x.correction ? "Voir la correction" : answered ? "Continuer" : "Commencer"}
-                        </motion.button>
-                        <button
-                          onClick={async () => {
-                            await api.deleteExerciseSet(x.id).catch((e) => onToast(errorMessage(e)));
-                            reload();
-                          }}
-                          className="rounded-xl p-2 text-ink-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100"
-                          title="Supprimer"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </motion.div>
+                    <ExamCopy
+                      key={x.id}
+                      science={isScience(x.folder_id)}
+                      kind="Exercices"
+                      title={x.title}
+                      meta={`${n} exercices · ${x.correction ? "corrigée" : answered ? `${answered}/${n} répondus` : "à faire"}`}
+                      grade={x.score}
+                      action={x.correction ? "Voir la correction" : answered ? "Continuer" : "Commencer"}
+                      onOpen={() => setSession({ type: "exercises", set: x })}
+                      onDelete={async () => {
+                        await api.deleteExerciseSet(x.id).catch((e) => onToast(errorMessage(e)));
+                        reload();
+                      }}
+                    />
                   );
                 })}
               </motion.div>

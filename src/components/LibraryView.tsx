@@ -29,8 +29,9 @@ import { extractPdfPagesFromBytes, readDroppedFile } from "../lib/extract";
 import { LogoPulse } from "./Greeting";
 import { RecorderPanel } from "./RecorderPanel";
 import { pendingRecordingIds } from "../lib/recorder";
-import { CoverFan, PdfCover } from "./PdfCover";
-import type { ChatSummary, Folder, ImageData, Library, Note, PdfDoc, Recording } from "../lib/types";
+import { CoverImage, PdfCover } from "./PdfCover";
+import { isScienceFolder } from "../lib/paper";
+import type { Card, ChatSummary, Folder, Highlight, ImageData, Library, Note, PdfDoc, Recording } from "../lib/types";
 
 const KINDS: { id: string; label: string; hint: string }[] = [
   { id: "annee", label: "Année / Semestre", hint: "ex. DFASM1 — S1" },
@@ -83,6 +84,15 @@ function excerpt(md: string) {
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n > 1 ? many : one}`;
 
+
+const HL_ORDER = ["definition", "formule", "piege", "cle"];
+
+/** Durée approximative d'un enregistrement (morceaux de 20 s). */
+const recDuration = (r: Recording) => {
+  const min = Math.round(((r.last_seq + 1) * 20) / 60);
+  return r.last_seq < 0 ? null : min < 1 ? "moins d'une minute" : `≈ ${min} min`;
+};
+
 export function LibraryView(p: Props) {
   const [selected, setSelectedRaw] = useState<string | null>(null);
   /** Téléphone : arborescence repliée derrière une barre « Dossiers », pour laisser l'écran au contenu. */
@@ -100,6 +110,24 @@ export function LibraryView(p: Props) {
   const [importing, setImporting] = useState(0);
 
   const { folders, pdfs, notes } = p.library;
+  /** Par polycopié : types de surlignage présents (onglets) et part de cartes maîtrisées (ruban). */
+  const [marks, setMarks] = useState<Record<string, { tabs: string[]; mastery: number | null }>>({});
+  useEffect(() => {
+    let alive = true;
+    const ids = pdfs.map((d) => d.id);
+    Promise.all([api.listCards().catch((): Card[] => []), Promise.all(ids.map((id) => api.listHighlights(id).catch((): Highlight[] => [])))]).then(([cards, hls]) => {
+      if (!alive) return;
+      const out: Record<string, { tabs: string[]; mastery: number | null }> = {};
+      ids.forEach((id, i) => {
+        const cs = cards.filter((c) => c.pdf_id === id);
+        out[id] = { tabs: HL_ORDER.filter((cat) => hls[i].some((h) => h.category === cat)), mastery: cs.length ? cs.filter((c) => c.stability >= 21).length / cs.length : null };
+      });
+      setMarks(out);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pdfs]);
   const children = useMemo(() => {
     const m = new Map<string | null, Folder[]>();
     for (const f of folders) m.set(f.parent_id, [...(m.get(f.parent_id) ?? []), f]);
@@ -134,6 +162,7 @@ export function LibraryView(p: Props) {
     }
     return { pdfs: pdfs.filter((d) => d.folder_id && ids.has(d.folder_id)), notes: notes.filter((n) => n.folder_id && ids.has(n.folder_id)).length, sub: (children.get(id) ?? []).length };
   };
+  const isScience = (folderId: string | null) => isScienceFolder(folders, folderId);
   const totalPages = shownPdfs.reduce((t, d) => t + (d.pages || 0), 0);
 
   const [photo, setPhoto] = useState<PhotoFlow | null>(null);
@@ -540,15 +569,32 @@ export function LibraryView(p: Props) {
           </AnimatePresence>
 
           {!recorder && resumable.length > 0 && (
-            <div className="glass mb-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm">
-              <Mic size={15} className="shrink-0 text-claude" aria-hidden />
-              <span className="min-w-0 flex-1 text-ink-200">
-                Cours enregistré le {new Date(resumable[0].created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} à transformer en cours
-                {resumable.length > 1 && <span className="text-ink-500"> (+{resumable.length - 1} autre{resumable.length > 2 ? "s" : ""})</span>}
-              </span>
-              <button onClick={() => setRecorder(resumable[0])} className="rounded-lg bg-ink-100 px-3 py-1.5 text-sm font-medium text-ink-950 max-md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
-                Reprendre
-              </button>
+            <div className="mb-8">
+              <h3 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-ink-300">
+                <Mic size={13} /> Cours enregistrés à transformer
+                <span aria-hidden className="h-px flex-1 bg-white/6" />
+              </h3>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+                {resumable.map((r) => {
+                  const phoneOnly = r.last_seq < 0 && !r.transcript;
+                  const words = r.transcript.trim().split(/(?<=[.!?])\s+/)[0]?.slice(0, 160);
+                  return (
+                    <div key={r.id} className="ticket flex flex-col gap-2 py-3 pl-6 pr-4">
+                      <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[#8a8478]">
+                        <span className="h-2 w-2 rounded-full bg-[#d0533a]" aria-hidden />
+                        {phoneOnly ? "Sur le téléphone" : new Date(r.created_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                        {recDuration(r) && <span className="ml-auto normal-case tracking-normal">{recDuration(r)}</span>}
+                      </div>
+                      <p className="ticket-text line-clamp-3 min-h-[3.2em]">{words ? `« ${words} »` : "Transcription pas encore envoyée au PC."}</p>
+                      <div className="flex justify-end border-t border-dashed border-[#2b2a27]/20 pt-2">
+                        <button onClick={() => setRecorder(r)} className="rounded-md bg-[#2b2a27] px-3 py-1.5 text-xs font-medium text-[#f5f0e4] transition hover:bg-[#1f1e1c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude max-md:min-h-10">
+                          Transformer en cours
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -681,32 +727,39 @@ export function LibraryView(p: Props) {
           )}
 
           {subfolders.length > 0 && (
-            <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
-              {subfolders.map((f) => (
-                <motion.button
-                  key={f.id}
-                  variants={item}
-                  onClick={() => setSelected(f.id)}
-                  className="glass relative flex items-center gap-3 overflow-hidden rounded-xl p-3.5 text-left transition hover:border-white/20 hover:bg-ink-750 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
-                >
-                                    {(() => {
-                    const c = folderContents(f.id);
-                    const parts = [c.pdfs.length ? plural(c.pdfs.length, "polycopié") : null, c.notes ? plural(c.notes, "fiche") : null, !c.pdfs.length && c.sub ? plural(c.sub, "dossier") : null].filter(Boolean);
-                    return (
-                      <>
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-claude/12 text-claude">
-                          <FolderIcon size={18} />
+            <motion.div variants={container} initial="hidden" animate="show" className="mb-10 grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-4 gap-y-7 pt-4">
+              {subfolders.map((f) => {
+                const c = folderContents(f.id);
+                const parts = [c.pdfs.length ? plural(c.pdfs.length, "polycopié") : null, c.notes ? plural(c.notes, "fiche") : null, !c.pdfs.length && c.sub ? plural(c.sub, "dossier") : null].filter(Boolean);
+                const papers = c.pdfs.slice(0, 3);
+                const tilt = papers.length === 1 ? [0] : papers.length === 2 ? [-4, 5] : [-7, 1, 8];
+                return (
+                  <motion.button
+                    key={f.id}
+                    variants={item}
+                    onClick={() => setSelected(f.id)}
+                    className="group relative block h-[138px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude focus-visible:ring-offset-4 focus-visible:ring-offset-ink-900"
+                  >
+                    <span aria-hidden className="folder-back absolute inset-x-0 bottom-0 top-2" data-tab={KINDS.find((k) => k.id === f.kind)?.label.split(" ")[0] ?? "Dossier"} />
+                    <span aria-hidden className="absolute inset-x-6 bottom-10 top-5 flex items-end justify-center">
+                      {papers.length === 0 && <span className="h-[70%] w-[58%] rounded-t-[3px] bg-[#e9e5da] opacity-80" />}
+                      {papers.map((d, i) => (
+                        <span
+                          key={d.id}
+                          className="pdf-cover absolute bottom-0 h-full w-[46%] overflow-hidden rounded-t-[3px] transition-transform duration-300 ease-out group-hover:-translate-y-2"
+                          style={{ transform: `translateX(${tilt[i] * 3.2}px) rotate(${tilt[i]}deg)`, transitionDelay: `${i * 40}ms` }}
+                        >
+                          <CoverImage id={d.id} size={d.size} />
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-ink-100">{f.name}</span>
-                          <span className="block truncate text-xs text-ink-500">{parts.length ? parts.join(" · ") : "Vide"}</span>
-                        </span>
-                        {c.pdfs.length > 0 && <CoverFan docs={c.pdfs} />}
-                      </>
-                    );
-                  })()}
-                </motion.button>
-              ))}
+                      ))}
+                    </span>
+                    <span className="folder-front absolute inset-x-0 bottom-0 flex h-[58%] flex-col justify-end px-4 pb-3">
+                      <span className="block truncate text-sm font-medium text-[#f3e6d4]">{f.name}</span>
+                      <span className="block truncate text-xs text-[#f3e6d4]/50">{parts.length ? parts.join(" · ") : "Vide"}</span>
+                    </span>
+                  </motion.button>
+                );
+              })}
             </motion.div>
           )}
 
@@ -726,7 +779,7 @@ export function LibraryView(p: Props) {
                 <motion.div key={d.id} variants={item} className="glass group flex flex-col overflow-hidden rounded-xl transition hover:border-white/20">
                   <button onClick={() => p.onOpenPdf(d.id)} className="flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-claude">
                     <span className="relative block h-40 overflow-hidden border-b border-white/[0.06] bg-ink-850 pt-5">
-                      <PdfCover id={d.id} size={d.size} pages={d.pages} />
+                      <PdfCover id={d.id} size={d.size} pages={d.pages} tabs={marks[d.id]?.tabs} mastery={marks[d.id]?.mastery} />
                     </span>
                     <span className="block min-w-0 px-4 pb-3 pt-3">
                       <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-100">{d.title}</span>
@@ -791,16 +844,20 @@ export function LibraryView(p: Props) {
               </h3>
               <motion.div variants={container} initial="hidden" animate="show" className="mb-8 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
                 {shownNotes.map((n) => (
-                  <motion.button key={n.id} variants={item} onClick={() => p.onOpenNote(n)} className="glass group flex flex-col gap-2 rounded-xl p-4 text-left transition hover:border-white/20 hover:bg-ink-750 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude">
-                    <span className="flex items-center gap-2 text-xs text-ink-500">
-                      <span className="grid h-6 w-6 place-items-center rounded-md bg-fusion/12 text-fusion">
-                        {n.format === "pieges" ? <ListChecks size={13} /> : <BookMarked size={13} />}
-                      </span>
-                      {{ synthese: "Fiche synthétique", complet: "Cours complet", pieges: "Fiche réflexe / pièges" }[n.format] ?? "Fiche"}
-                      <span className="ml-auto tabular-nums">{new Date(n.updated_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
+                  <motion.button
+                    key={n.id}
+                    variants={item}
+                    onClick={() => p.onOpenNote(n)}
+                    className={`bristol ${isScience(n.folder_id) ? "grid-paper" : ""} group relative flex h-[168px] flex-col overflow-hidden px-4 pb-3 pl-10 pt-2.5 text-left transition duration-300 hover:-translate-y-1 hover:-rotate-[0.6deg] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude`}
+                  >
+                    {n.format === "pieges" && <span aria-hidden className="postit-corner" />}
+                    <span className="flex h-[24px] items-center gap-1.5 text-[11px] text-[#7a756a]">
+                      {n.format === "pieges" ? <ListChecks size={12} /> : <BookMarked size={12} />}
+                      {{ synthese: "Fiche synthétique", complet: "Cours complet", pieges: "Fiche pièges" }[n.format] ?? "Fiche"}
+                      <span className="ml-auto pr-3 tabular-nums">{new Date(n.updated_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
                     </span>
-                    <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-100">{n.title}</span>
-                    {excerpt(n.content) && <span className="line-clamp-3 font-serif text-[13.5px] leading-relaxed text-ink-400">{excerpt(n.content)}</span>}
+                    <span className="line-clamp-1 text-[14px] font-semibold leading-[22px] text-[#1f1e1c]">{n.title}</span>
+                    <span className="bristol-text line-clamp-4">{excerpt(n.content) || "Fiche vide pour l'instant."}</span>
                   </motion.button>
                 ))}
               </motion.div>

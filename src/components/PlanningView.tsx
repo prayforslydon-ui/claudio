@@ -158,7 +158,7 @@ export function PlanningView({ folders, onToast }: Props) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-6xl 2xl:max-w-[1500px] gap-5 px-4 py-5 md:grid-cols-[340px_1fr] md:px-6">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 2xl:max-w-[1500px] gap-5 px-4 py-5 md:grid-cols-[340px_minmax(0,1fr)] md:px-6">
           {/* Colonne gauche : Pomodoro, examens, générateur */}
           <div className="space-y-5">
             <PomodoroCard />
@@ -201,9 +201,7 @@ export function PlanningView({ folders, onToast }: Props) {
                   const urgent = left <= 3 ? "#f87171" : left <= 10 ? "#fbbf24" : "#5fbf8f";
                   return (
                     <div key={e.id} className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
-                      <span className="grid h-10 w-12 shrink-0 place-items-center rounded-lg text-center" style={{ background: `${urgent}1f`, color: urgent }}>
-                        <span className="text-[13px] font-bold leading-none">{left === 0 ? "Auj." : `J-${left}`}</span>
-                      </span>
+                      <Ephemeride date={e.date} left={left} color={urgent} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-ink-100">{e.title}</span>
                         <span className="block truncate text-[11px] text-ink-500">
@@ -347,9 +345,9 @@ export function PlanningView({ folders, onToast }: Props) {
                       <Flame size={14} /> Examen : <b>{e.title}</b>
                     </div>
                   ))}
-                  <div className="space-y-2">
-                    {list.map((s) => (
-                      <SessionCard key={s.id} s={s} folder={folderName(s.folder_id)} onToggle={() => toggleDone(s)} onDelete={() => removeSession(s)} />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
+                    {list.map((s, i) => (
+                      <SessionCard key={s.id} s={s} index={i} folder={folderName(s.folder_id)} onToggle={() => toggleDone(s)} onDelete={() => removeSession(s)} />
                     ))}
                     {addingTo === day && (
                       <SessionForm
@@ -378,45 +376,73 @@ export function PlanningView({ folders, onToast }: Props) {
   );
 }
 
-function SessionCard({ s, folder, onToggle, onDelete }: { s: PlanSession; folder: string | null; onToggle: () => void; onDelete: () => void }) {
+/** Couleur de post-it stable pour une matière (sinon pour le type de séance). */
+const POSTIT = ["#ecd98c", "#e9b8c0", "#b7cbe8", "#c0dcb0", "#ebc49c", "#cfc1ea"];
+function postitColor(key: string) {
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return POSTIT[h % POSTIT.length];
+}
+
+/** Page d'éphéméride : mois en haut, jour en grand, compte à rebours dessous. */
+function Ephemeride({ date, left, color }: { date: string; left: number; color: string }) {
+  const d = toDate(date);
+  return (
+    <span className="ephemeride shrink-0" aria-label={`${left === 0 ? "Aujourd'hui" : `Dans ${left} jours`}, le ${d.toLocaleDateString("fr-FR")}`}>
+      <span className="ephemeride-top" style={{ background: color }}>
+        {d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}
+      </span>
+      <span className="font-serif text-[22px] leading-[26px] text-[#1f1e1c]">{d.getDate()}</span>
+      <span className="text-[10px] font-semibold leading-3 text-[#8a8478]">{left === 0 ? "auj." : `J-${left}`}</span>
+    </span>
+  );
+}
+
+function SessionCard({ s, folder, index, onToggle, onDelete }: { s: PlanSession; folder: string | null; index: number; onToggle: () => void; onDelete: () => void }) {
   const k = KIND[s.kind] ?? KIND.revision;
   const pomo = usePomodoro();
   const active = pomo.sessionId === s.id && pomo.phase === "work";
+  const tilt = [-0.8, 0.6, -0.3, 0.9][index % 4];
   return (
-    <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: s.done ? 0.55 : 1, y: 0 }} className={`group flex items-start gap-3 rounded-2xl border p-3 ${active ? "border-claude/50 bg-claude/[0.06]" : "border-white/5 bg-white/[0.02]"}`}>
-      <button
-        onClick={onToggle}
-        className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border max-md:h-7 max-md:w-7 max-md:rounded-lg ${s.done ? "border-saver bg-saver text-ink-950" : "border-ink-600 hover:border-saver"}`}
-        title={s.done ? "Marquer comme à faire" : "Marquer comme faite"}
-      >
-        {s.done && <Check size={13} strokeWidth={3} />}
-      </button>
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: `${k.color}22`, color: k.color }}>
-        <k.icon size={15} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className={`text-sm ${s.done ? "text-ink-400 line-through" : "text-ink-100"}`}>{s.title}</div>
-        <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-ink-500 max-md:text-[12.5px]">
-          {s.start && <span>{s.start}</span>}
-          <span>{minutesLabel(s.minutes)}</span>
-          <span style={{ color: k.color }}>{k.label}</span>
-          {folder && <span>{folder}</span>}
-          {s.source === "user" && <span>· ajoutée par toi</span>}
-        </div>
-        {s.details && !s.done && <p className="mt-1 text-xs leading-relaxed text-ink-400">{s.details}</p>}
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: s.done ? 0.5 : 1, y: 0, rotate: tilt }}
+      whileHover={{ rotate: 0, y: -2 }}
+      className={`postit group relative flex min-h-[132px] flex-col gap-1.5 px-3.5 pb-3 pt-4 ${active ? "ring-2 ring-claude ring-offset-2 ring-offset-ink-900" : ""}`}
+      style={{ ["--postit" as string]: postitColor(s.folder_id ?? s.kind) }}
+    >
+      <div className="flex items-start gap-2">
+        <button
+          onClick={onToggle}
+          className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[4px] border-[1.5px] max-md:h-7 max-md:w-7 ${s.done ? "border-[#2b2a27] bg-[#2b2a27] text-[#f5f0e4]" : "border-[#2b2a27]/50 hover:border-[#2b2a27]"}`}
+          title={s.done ? "Marquer comme à faire" : "Marquer comme faite"}
+        >
+          {s.done && <Check size={12} strokeWidth={3} />}
+        </button>
+        <div className={`min-w-0 flex-1 text-[14px] font-semibold leading-snug text-[#1f1e1c] ${s.done ? "line-through" : ""}`}>{s.title}</div>
+        <button onClick={onDelete} className="shrink-0 rounded p-0.5 text-[#2b2a27]/50 opacity-0 hover:text-red-800 group-hover:opacity-100 max-md:p-2" title="Supprimer">
+          <Trash2 size={13} />
+        </button>
       </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-[26px] text-[11.5px] max-md:pl-9 text-[#2b2a27]/70">
+        {s.start && <span className="font-semibold tabular-nums text-[#2b2a27]">{s.start.replace(":", "h")}</span>}
+        <span>{minutesLabel(s.minutes)}</span>
+        <span className="inline-flex items-center gap-1">
+          <k.icon size={11} /> {k.label}
+        </span>
+        {folder && <span className="truncate">· {folder}</span>}
+      </div>
+      {s.details && !s.done && <p className="line-clamp-3 pl-[26px] max-md:pl-9 font-serif text-[13px] leading-snug text-[#2b2a27]/85">{s.details}</p>}
       {!s.done && (
         <button
           onClick={() => pomo.start({ label: s.title, sessionId: s.id, folderId: s.folder_id })}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-claude/15 px-2 py-1 text-[11px] font-medium text-claude hover:bg-claude/25 max-md:min-h-10 max-md:px-3 max-md:text-[13px]"
+          className="mt-auto inline-flex items-center gap-1 self-end rounded-md bg-[#2b2a27] px-2.5 py-1 text-[11px] font-medium text-[#f5f0e4] transition hover:bg-[#1f1e1c] max-md:min-h-10 max-md:px-3 max-md:text-[13px]"
           title="Lancer un Pomodoro sur cette séance"
         >
-          <Play size={11} fill="currentColor" /> Go
+          <Play size={10} fill="currentColor" /> Go
         </button>
       )}
-      <button onClick={onDelete} className="shrink-0 rounded p-1 text-ink-600 opacity-0 hover:text-red-300 group-hover:opacity-100 max-md:p-2.5" title="Supprimer">
-        <Trash2 size={13} />
-      </button>
     </motion.div>
   );
 }

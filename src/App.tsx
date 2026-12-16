@@ -48,7 +48,7 @@ import { NoteEditor } from "./components/NoteEditor";
 import { GenerateDialog, type GenerateTarget } from "./components/GenerateDialog";
 import { ReviewView } from "./components/review/ReviewView";
 import { DashboardView } from "./components/DashboardView";
-import { CitationContext, PreviewContext, type PreviewArtifact } from "./components/Markdown";
+import { CitationContext, CitationPdfContext, PreviewContext, type PreviewArtifact } from "./components/Markdown";
 import { ArtifactPanel } from "./components/ArtifactPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -212,6 +212,7 @@ export default function App() {
   const liveIds = exchanges.filter((e) => e.live).map((e) => e.id);
   const viewMode: ViewMode = settings?.view_mode ?? "fusion";
   const docPdf = openDoc?.pdfId ? library.pdfs.find((d) => d.id === openDoc.pdfId) ?? null : null;
+  const citationPdf = useMemo(() => (docPdf ? { id: docPdf.id, size: docPdf.size } : null), [docPdf?.id, docPdf?.size]); // eslint-disable-line react-hooks/exhaustive-deps
   const docNote = openDoc?.noteId ? library.notes.find((n) => n.id === openDoc.noteId) ?? null : null;
   const link: ChatLink | null = openDoc
     ? { pdf_id: openDoc.pdfId, note_id: openDoc.pdfId ? null : openDoc.noteId, folder_id: docPdf?.folder_id ?? docNote?.folder_id ?? null }
@@ -558,6 +559,7 @@ export default function App() {
         onNew={newChat}
       />
       <CitationContext.Provider value={docPdf ? jumpToPage : null}>
+      <CitationPdfContext.Provider value={citationPdf}>
         {exchanges.length === 0 ? (
           mobile ? (
             <>
@@ -597,6 +599,7 @@ export default function App() {
             {composer(false)}
           </>
         )}
+      </CitationPdfContext.Provider>
       </CitationContext.Provider>
     </main>
   );
