@@ -39,6 +39,7 @@ const MED: Record<string, { label: string; color: string; tint: string }> = {
   traitement: { label: "TRAITEMENT", color: "#16a34a", tint: "#eefaf2" },
   piege: { label: "PIÈGE", color: "#d97706", tint: "#fff7e8" },
   alerte: { label: "ALERTE FIABILITÉ", color: "#dc2626", tint: "#fff0f0" },
+  ajout: { label: "AJOUT IA", color: "#7c5cc4", tint: "#f4effd" },
 };
 
 // ---------------------------------------------------------------------------

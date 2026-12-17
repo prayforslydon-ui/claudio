@@ -3,6 +3,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { downloadBlob, isRemote, listen } from "./lib/bridge";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { AlertTriangle, CheckCircle2, Download, FileText, NotebookPen, X } from "lucide-react";
+import { applyCourse, MISSING_PROMPT, restoreCourse } from "./lib/course";
+import { CourseChangesDialog, type CourseDialogState } from "./components/CourseChangesDialog";
+import { CourseVersionsMenu } from "./components/CourseVersionsMenu";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorMessage } from "./lib/api";
 import { extractPdfPagesFromBytes } from "./lib/extract";
@@ -16,6 +19,7 @@ import type {
   ChatLink,
   ChatStats,
   ChatSummary,
+  CourseStatus,
   Exchange,
   ImageData,
   KeyStatus,
@@ -57,7 +61,7 @@ import { PlanningView, PomodoroPill } from "./components/PlanningView";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { Onboarding } from "./components/Onboarding";
 
-type Toast = { id: number; kind: "error" | "info"; text: string };
+type Toast = { id: number; kind: "error" | "info"; text: string; action?: { label: string; run: () => void } };
 
 const EMPTY_LIBRARY: Library = { folders: [], pdfs: [], notes: [] };
 
@@ -111,10 +115,10 @@ export default function App() {
   dueRef.current = dueCount;
   const [noteNonce, setNoteNonce] = useState(0);
 
-  const toast = useCallback((text: string, kind: Toast["kind"] = "error") => {
+  const toast = useCallback((text: string, kind: Toast["kind"] = "error", action?: Toast["action"]) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
+    setToasts((t) => [...t, { id, kind, text, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 10000 : 6000);
   }, []);
 
   const refreshKeys = useCallback(() => api.keyStatus().then(setKeys).catch((e) => toast(errorMessage(e))), [toast]);
@@ -506,6 +510,98 @@ export default function App() {
     ));
   const shortModel = (id: string) => prettyModel(id).replace(/^Claude\s+/i, "").replace(/^Gemini\s+/i, "G ");
 
+  // --- Cours vivant (« Ajouter au cours ») : PDF créé par Claudio, ouvert avec sa discussion ---
+  const [course, setCourse] = useState<(CourseStatus & { pdfId: string }) | null>(null);
+  const [courseDialog, setCourseDialog] = useState<CourseDialogState | null>(null);
+  const [courseBusy, setCourseBusy] = useState(false);
+  /** Change à chaque nouvelle version : le lecteur recharge le PDF remplacé. */
+  const [courseNonce, setCourseNonce] = useState(0);
+  const courseDialogRef = useRef<CourseDialogState | null>(null);
+  courseDialogRef.current = courseDialog;
+  const loadCourse = useCallback(async (pdfId: string) => {
+    try {
+      setCourse({ ...(await api.courseStatus(pdfId)), pdfId });
+    } catch {
+      setCourse(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (docPdf?.id) loadCourse(docPdf.id);
+    else setCourse(null);
+  }, [docPdf?.id, loadCourse]);
+  const courseEditable = !!docPdf && course?.pdfId === docPdf.id && course.kind !== "none";
+
+  /** Demande à l'IA où ranger ce contenu ; la fenêtre montre l'aperçu, rien n'est modifié avant « Appliquer ». */
+  const proposeToCourse = async (text: string, images: ImageData[], source: "eleve" | "ia") => {
+    if (!docPdf) return;
+    if (!canSendTo("claude") && !canSendTo("gemini")) {
+      setSettingsOpen(true);
+      return toast("Connecte au moins une IA (abonnement ou clé API) dans les Paramètres.", "info");
+    }
+    const title = docPdf.title;
+    const pdfId = docPdf.id;
+    const started: CourseDialogState = { step: "thinking", title };
+    setCourseDialog(started);
+    try {
+      // Ancien cours : son texte est relu depuis les pages indexées.
+      if (course?.kind === "legacy" && !docPdf.indexed) {
+        const { pages } = await extractPdfPagesFromBytes(new Uint8Array(await api.readPdf(pdfId)));
+        await api.indexPdf(pdfId, pages);
+      }
+      const proposal = await api.coursePropose(pdfId, text, images, source);
+      // Fenêtre fermée pendant la réflexion : on ignore le résultat.
+      if (courseDialogRef.current === started) setCourseDialog({ step: "ready", title, proposal });
+    } catch (e) {
+      if (courseDialogRef.current === started) setCourseDialog({ step: "error", title, message: errorMessage(e) });
+    }
+    loadCourse(pdfId);
+  };
+
+  /** Zone de saisie : texte tapé, documents joints et photos envoyés dans le cours plutôt que dans la discussion. */
+  const addToCourseFromComposer = (text: string, attachments: Attachment[]) => {
+    const parts = [text.trim(), ...attachments.map((a) => `### Document joint : ${a.name}\n\n${a.content.slice(0, 100_000)}`)].filter(Boolean);
+    const images = pendingImages.map(({ media_type, data }) => ({ media_type, data }));
+    setPendingImages([]);
+    proposeToCourse(parts.join("\n\n"), images, "eleve");
+  };
+
+  const afterCourseChange = async (pdfId: string, n: number, undoTo: number | null) => {
+    await Promise.all([loadCourse(pdfId), refreshLibrary()]);
+    setCourseNonce((x) => x + 1);
+    toast(
+      undoTo ? `Cours mis à jour (version ${n}).` : `Cours revenu en arrière (version ${n}).`,
+      "info",
+      undoTo ? { label: "Annuler", run: () => restoreCourseVersion(undoTo, n) } : undefined,
+    );
+  };
+
+  const applyCourseProposal = async () => {
+    if (courseDialog?.step !== "ready" || !docPdf) return;
+    const { proposal, title } = courseDialog;
+    setCourseDialog({ step: "saving", title, proposal });
+    try {
+      const n = await applyCourse(docPdf, proposal.base_n, proposal.markdown, proposal.label);
+      setCourseDialog(null);
+      await afterCourseChange(docPdf.id, n, proposal.base_n);
+    } catch (e) {
+      setCourseDialog({ step: "error", title, message: errorMessage(e), proposal });
+    }
+  };
+
+  /** Revenir à une version : elle devient la nouvelle version (l'historique est gardé). */
+  async function restoreCourseVersion(n: number, currentN?: number) {
+    if (!docPdf || !course || course.pdfId !== docPdf.id) return;
+    setCourseBusy(true);
+    try {
+      const m = await restoreCourse(docPdf, currentN ?? course.n, n);
+      await afterCourseChange(docPdf.id, m, null);
+    } catch (e) {
+      toast(errorMessage(e));
+    } finally {
+      setCourseBusy(false);
+    }
+  }
+
   const composer = (centered: boolean) => (
     <Composer
       key={activeId ?? "new"}
@@ -524,6 +620,8 @@ export default function App() {
       onAddImages={(imgs) => setPendingImages((p) => [...p, ...imgs.map(({ image, label }) => ({ ...image, id: uuid(), label }))])}
       preset={preset}
       placeholder={docPdf ? `Pose ta question sur « ${docPdf.title} »…` : undefined}
+      onAddToCourse={courseEditable ? addToCourseFromComposer : undefined}
+      onAskMissing={courseEditable ? () => send(MISSING_PROMPT, []) : undefined}
       libraryPdfs={library.pdfs}
       onOpenPdf={(id) => openPdf(id)}
       mobile={mobile}
@@ -595,7 +693,7 @@ export default function App() {
           )
         ) : (
           <>
-            <ChatView chat={activeChat} exchanges={exchanges} mode={viewMode} anyLive={liveIds.length > 0} onFuse={fuse} onCancel={(id) => stop([id])} onResendRaw={resendRaw} />
+            <ChatView chat={activeChat} exchanges={exchanges} mode={viewMode} anyLive={liveIds.length > 0} onFuse={fuse} onCancel={(id) => stop([id])} onResendRaw={resendRaw} onAddToCourse={courseEditable ? (text) => proposeToCourse(text, [], "ia") : undefined} />
             {composer(false)}
           </>
         )}
@@ -627,6 +725,11 @@ export default function App() {
             <span className="relative truncate">{docNote?.title ?? "Fiche"}</span>
             {generating.has(openDoc.noteId) && <span className="relative h-1.5 w-1.5 animate-pulse-soft rounded-full bg-fusion" />}
           </button>
+        )}
+        {openDoc.focus === "pdf" && docPdf && course?.pdfId === docPdf.id && (
+          <div className="ml-auto">
+            <CourseVersionsMenu status={course} busy={courseBusy} onRestore={restoreCourseVersion} />
+          </div>
         )}
         {openDoc.focus === "pdf" && docPdf && (
           <button
@@ -668,7 +771,7 @@ export default function App() {
       <div className="min-h-0 flex-1">
         {openDoc.focus === "pdf" && docPdf ? (
           <PdfViewer
-            key={docPdf.id}
+            key={`${docPdf.id}-${courseNonce}`}
             pdf={docPdf}
             jump={openDoc.page ? { page: openDoc.page, nonce: openDoc.jump ?? 0 } : undefined}
             onIndexed={refreshLibrary}
@@ -871,6 +974,10 @@ export default function App() {
       {mobile && !keyboardOpen && <Rail mobile view={view} onView={setView} onSettings={() => setSettingsOpen(true)} dueCount={dueCount} />}
 
       <AnimatePresence>
+        {courseDialog && <CourseChangesDialog key="course" state={courseDialog} onApply={applyCourseProposal} onClose={() => setCourseDialog(null)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {settings && !settings.onboarded && !isRemote && (
           <Onboarding
             key="onboarding"
@@ -961,6 +1068,17 @@ export default function App() {
             >
               {t.kind === "error" ? <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-300" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-saver" />}
               <span className="flex-1 break-words">{t.text}</span>
+              {t.action && (
+                <button
+                  onClick={() => {
+                    setToasts((x) => x.filter((y) => y.id !== t.id));
+                    t.action?.run();
+                  }}
+                  className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-claude hover:bg-white/5"
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} className="text-ink-400 hover:text-ink-100">
                 <X size={14} />
               </button>

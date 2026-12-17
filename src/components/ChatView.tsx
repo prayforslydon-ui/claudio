@@ -12,6 +12,7 @@ interface Props {
   onFuse: (id: string) => void;
   onCancel: (id: string) => void;
   onResendRaw: (id: string) => void;
+  onAddToCourse?: (text: string) => void;
 }
 
 function CompactionDivider({ chat }: { chat: ChatSummary }) {
@@ -68,7 +69,7 @@ export function ChatView(p: Props) {
                 ex={ex}
                 mode={p.mode}
                 anyLive={p.anyLive}
-                actions={{ onFuse: p.onFuse, onCancel: p.onCancel, onResendRaw: p.onResendRaw }}
+                actions={{ onFuse: p.onFuse, onCancel: p.onCancel, onResendRaw: p.onResendRaw, onAddToCourse: p.onAddToCourse }}
               />
             </div>
             {ex.id === lastCompacted && p.chat && <CompactionDivider chat={p.chat} />}

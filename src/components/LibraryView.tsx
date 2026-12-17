@@ -236,6 +236,8 @@ export function LibraryView(p: Props) {
       const name = prev.title.trim() || prev.newName.trim() || "Cours";
       const { buildNotePdf } = await import("../lib/notePdf");
       const doc = await api.importPdfBytes(`${name}.pdf`, await buildNotePdf(name, prev.markdown), folderId);
+      // Texte gardé (version 1) : le cours pourra être complété depuis sa discussion (« Ajouter au cours »).
+      await api.courseInit(doc.id, prev.markdown, prev.recordingId ? "Cours créé depuis l'enregistrement" : "Cours créé depuis tes photos").catch(() => {});
       setPhoto(null);
       if (prev.recordingId) await api.recordingDelete(prev.recordingId).catch(() => {});
       refreshResumable();

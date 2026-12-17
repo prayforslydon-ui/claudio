@@ -303,3 +303,44 @@ N'ajoute AUCUNE notion qui n'a pas été dite ; un passage incompréhensible est
 Réponds uniquement avec le Markdown de cette partie."#
     )
 }
+
+/// « Ajouter au cours » : l'IA propose où placer un nouveau contenu dans un cours découpé en blocs numérotés (JSON).
+pub fn course_integrate_prompt(from_student: bool, numbered_course: &str, material: &str) -> String {
+    let origin = if from_student {
+        "Ce nouveau contenu vient de l'ÉLÈVE (ses photos de cours, ses notes, ses documents) : intègre-le comme du texte de cours normal. \
+Réécris-le au propre (titres, listes, tableaux, formules en LaTeX), corrige l'orthographe, n'ajoute AUCUNE notion absente de ce contenu ; \
+un passage illisible est marqué « [illisible] ». Les photos sont dans l'ordre où elles ont été prises."
+    } else {
+        "Ce nouveau contenu est une RÉPONSE D'UN ASSISTANT IA dans la discussion sur ce cours. N'en garde que ce qui enrichit réellement le cours \
+(notions, explications, exemples, méthodes) : pas de phrases d'introduction ou de politesse, pas de questions à l'élève, rien de ce que le cours dit déjà. \
+N'utilise pas de blocs « ::: » : l'application encadrera elle-même ces ajouts."
+    };
+    let material = if material.trim().is_empty() { "(voir les images jointes)".to_string() } else { material.trim().to_string() };
+    format!(
+        r#"Tu tiens à jour le cours d'un élève. Voici le cours actuel, découpé en blocs numérotés :
+
+<cours>
+{numbered_course}
+</cours>
+
+Voici le nouveau contenu à intégrer :
+
+<nouveau_contenu>
+{material}
+</nouveau_contenu>
+
+{origin}
+
+Règles :
+- Range chaque élément dans la section la plus logique du cours : insère-le APRÈS le dernier bloc de cette section (« insert_after »).
+  Si aucune section ne convient, crée-la avec un titre « ## … » à l'endroit logique (à la fin par défaut).
+- « block » est le numéro d'un bloc existant ; 0 veut dire tout au début du cours.
+- Ne supprime jamais rien et ne répète pas ce que le cours contient déjà.
+- « replace » remplace un bloc entier : seulement pour compléter un passage « [illisible] » ou « [inaudible] », ou pour corriger une erreur que le nouveau contenu prouve. Garde alors tout le reste du bloc.
+- Le Markdown que tu écris ne contient jamais les numéros « [n] » des blocs.
+- « label » résume l'ajout en 3 à 8 mots (ex. « Exemple chiffré sur les congruences »).
+
+Réponds UNIQUEMENT avec ce JSON :
+{{"label": "…", "ops": [{{"op": "insert_after", "block": 3, "markdown": "…"}}]}}"#
+    )
+}

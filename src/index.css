@@ -358,6 +358,7 @@ body {
 .med-traitement { --c: var(--color-traitement); }
 .med-piege      { --c: var(--color-piege); }
 .med-alerte     { --c: var(--color-alerte); animation: var(--animate-glow); }
+.med-ajout      { --c: var(--color-fusion); }
 
 .hors-poly {
   display: inline-flex; align-items: center; gap: 0.25em; padding: 0 0.45em; border-radius: 6px;

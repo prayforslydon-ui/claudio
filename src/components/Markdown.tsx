@@ -8,7 +8,7 @@ import rehypeKatex from "rehype-katex";
 import { visit } from "unist-util-visit";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { Activity, AlertTriangle, AppWindow, Check, ChevronDown, Code2, Copy, Pill, ShieldAlert, Shapes, Stethoscope } from "lucide-react";
+import { Activity, AlertTriangle, AppWindow, Check, ChevronDown, Code2, Copy, Pill, ShieldAlert, Shapes, Sparkles, Stethoscope } from "lucide-react";
 import { motion } from "motion/react";
 import { normalizeMath } from "../lib/format";
 import { pdfPageImage } from "../lib/thumbs";
@@ -182,6 +182,7 @@ const MED: Record<string, { label: string; icon: typeof Pill }> = {
   traitement: { label: "Traitement", icon: Pill },
   piege: { label: "Piège", icon: AlertTriangle },
   alerte: { label: "Alerte fiabilité", icon: ShieldAlert },
+  ajout: { label: "Ajout IA", icon: Sparkles },
 };
 
 type MdNode = { type: string; name?: string; value?: string; children?: MdNode[]; data?: Record<string, unknown> };

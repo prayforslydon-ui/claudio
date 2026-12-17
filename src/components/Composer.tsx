@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowUp, BookOpen, Brain, Database, Eye, FoldVertical, Merge, Paperclip, Plus, Scissors, Square, X, Zap } from "lucide-react";
+import { ArrowUp, BookOpen, BookPlus, Brain, Database, Eye, FoldVertical, Lightbulb, Merge, Paperclip, Plus, Scissors, Square, X, Zap } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import type { Attachment, ChatFlags, ImageData, KeyStatus, PdfDoc, PendingImage, Settings } from "../lib/types";
 import { CoverImage } from "./PdfCover";
@@ -38,6 +38,10 @@ interface Props {
   mobile?: boolean;
   /** Affiché juste au-dessus de la saisie (pastille modèles + mode sur téléphone). */
   topBar?: ReactNode;
+  /** Discussion d'un cours créé par Claudio : texte, documents et photos envoyés dans le cours plutôt que dans la discussion. */
+  onAddToCourse?: (text: string, attachments: Attachment[]) => void;
+  /** Discussion d'un cours : demande à l'IA ce qui manque au cours. */
+  onAskMissing?: () => void;
 }
 
 const FLAGS: { key: "caveman" | "ponytail" | "heavy" | "auto_fuse"; label: string; hint: string; icon: typeof Zap; color: string }[] = [
@@ -189,6 +193,14 @@ export function Composer(p: Props) {
     if (!isCompact) setAttachments([]);
   };
 
+  const canAddToCourse = !p.busy && !isCompact && (text.trim().length > 0 || attachments.length > 0 || p.images.length > 0);
+  const addToCourse = () => {
+    if (!canAddToCourse || !p.onAddToCourse) return;
+    p.onAddToCourse(text, attachments);
+    setText("");
+    setAttachments([]);
+  };
+
   const flag = (k: keyof ChatFlags) => p.onFlags({ ...p.flags, [k]: !p.flags[k] });
   const live = p.liveIds.length > 0;
   const keysOk = (prov: "claude" | "gemini") =>
@@ -232,6 +244,32 @@ export function Composer(p: Props) {
   return (
     <div className={`mx-auto w-full max-w-3xl ${p.mobile ? "px-3 pb-2 pt-2" : `px-4 ${p.centered ? "" : "pb-4"}`}`}>
       {p.topBar}
+      {(p.onAddToCourse || p.onAskMissing) && (
+        <div className="mb-2 flex animate-rise-in flex-wrap items-center gap-2">
+          {p.onAddToCourse && (
+            <button
+              type="button"
+              onClick={addToCourse}
+              disabled={!canAddToCourse}
+              className="inline-flex items-center gap-1.5 rounded-full border border-fusion/40 bg-fusion/10 px-3 py-1.5 text-xs font-medium text-ink-100 transition hover:bg-fusion/20 disabled:cursor-not-allowed disabled:border-ink-700 disabled:bg-transparent disabled:text-ink-500 max-md:min-h-9"
+              title="Envoie ton texte, tes photos et tes documents dans le cours (et pas dans la discussion) : Claudio les range au bon endroit, tu valides avant"
+            >
+              <BookPlus size={13} /> Ajouter au cours
+            </button>
+          )}
+          {p.onAskMissing && (
+            <button
+              type="button"
+              onClick={p.onAskMissing}
+              disabled={p.busy}
+              className="inline-flex items-center gap-1.5 rounded-full border border-ink-700 px-3 py-1.5 text-xs text-ink-300 transition hover:border-ink-500 hover:text-ink-100 disabled:opacity-40 max-md:min-h-9"
+              title="L'IA liste ce qui manque à ton cours ; tu ajoutes ensuite ce qui t'intéresse"
+            >
+              <Lightbulb size={13} /> Que manque-t-il à ce cours ?
+            </button>
+          )}
+        </div>
+      )}
       <div
         onDragOver={(e) => {
           e.preventDefault();

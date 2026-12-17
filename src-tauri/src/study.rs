@@ -817,6 +817,38 @@ pub async fn photos_to_course(app: AppHandle, state: State<'_, AppState>, images
     Ok(json)
 }
 
+/// « Ajouter au cours » : l'IA range un nouveau contenu (texte de l'élève, photos, ou réponse de l'IA) dans le cours.
+/// Rien n'est enregistré ici : on renvoie l'aperçu `{base_n, markdown, changes, label}`, que l'élève valide ou non.
+#[tauri::command]
+pub async fn course_propose(app: AppHandle, state: State<'_, AppState>, pdf_id: String, text: String, images: Vec<ImageData>, source: String) -> AppResult<Value> {
+    if text.trim().is_empty() && images.is_empty() {
+        return Err(AppError::other("Rien à ajouter : écris un texte ou joins une photo."));
+    }
+    let from_student = source != "ia";
+    let (base_n, current) = crate::course::current(&*state.db()?, &pdf_id)?;
+    let blocks = crate::course::split_blocks(&current);
+    let (s, keys) = load_ctx(&state)?;
+    let order = [(Provider::Claude, s.claude_model.clone()), (Provider::Gemini, s.gemini_model_for_backend().to_string())];
+    let (provider, model) = order
+        .iter()
+        .find(|(p, _)| keys.get(*p).is_ok())
+        .cloned()
+        .ok_or_else(|| AppError::other("Connecte au moins une IA (abonnement ou clé API) pour compléter le cours."))?;
+    let prompt = prompts::course_integrate_prompt(from_student, &crate::course::numbered(&blocks), &text);
+    let msgs = vec![ChatMsg::user(prompt).with_images(images)];
+    let mut call = Call::new(&s, &keys, provider, &model, Some(prompts::MEDICAL_SYSTEM_PROMPT), &msgs);
+    call.max_tokens = s.max_tokens.max(16_000);
+    let (out, usage) = collect(&state.ctx, &call).await?;
+    record_usage(&app, &s, STUDIO_USAGE_ID, None, "cours-ajout", provider, &model, usage);
+    let json = extract_json(&out)?;
+    let ops: Vec<crate::course::Op> =
+        serde_json::from_value(json["ops"].clone()).map_err(|_| AppError::other("L'IA n'a pas répondu dans le bon format. Réessaie."))?;
+    let (markdown, changes) = crate::course::apply_ops(&blocks, &ops, !from_student)?;
+    let fallback = if from_student { "Ajout de tes documents" } else { "Ajout depuis la discussion" };
+    let label: String = json["label"].as_str().map(str::trim).filter(|l| !l.is_empty()).unwrap_or(fallback).chars().take(80).collect();
+    Ok(serde_json::json!({ "base_n": base_n, "markdown": markdown, "changes": changes, "label": label }))
+}
+
 /// Transcription d'un cours oral → `{chapter, title, markdown}`, rédigé par parties (pas de JSON tronqué).
 /// Le texte (éventuellement corrigé par l'utilisateur) est enregistré d'abord : « Réessayer » repart de lui.
 #[tauri::command]

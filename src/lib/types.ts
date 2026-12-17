@@ -217,6 +217,34 @@ export interface Folder {
   position: number;
 }
 
+/** Cours vivant : versions du texte d'un cours créé par Claudio. */
+export interface CourseVersion {
+  n: number;
+  label: string;
+  created_at: number;
+}
+
+export interface CourseStatus {
+  /** « course » : versions disponibles ; « legacy » : ancien cours Claudio ; « none » : PDF importé (non modifiable). */
+  kind: "course" | "legacy" | "none";
+  n: number;
+  versions: CourseVersion[];
+}
+
+export interface CourseChange {
+  kind: "insert" | "replace";
+  before: string | null;
+  after: string;
+  context: string | null;
+}
+
+export interface CourseProposal {
+  base_n: number;
+  markdown: string;
+  changes: CourseChange[];
+  label: string;
+}
+
 export interface PdfDoc {
   id: string;
   folder_id: string | null;

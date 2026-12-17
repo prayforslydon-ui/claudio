@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { SlidingPill } from "./SlidingPill";
-import { AlertTriangle, Database, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
+import { AlertTriangle, BookPlus, Database, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
 import type { CompressionInfo, Exchange, Source, SourceState, ViewMode } from "../lib/types";
 import { formatChars, prettyModel } from "../lib/format";
 import { CopyButton, Markdown } from "./Markdown";
@@ -10,6 +10,22 @@ interface Actions {
   onFuse: (id: string) => void;
   onCancel: (id: string) => void;
   onResendRaw: (id: string) => void;
+  /** Discussion d'un cours créé par Claudio : range le texte de cette réponse dans le cours (aperçu avant validation). */
+  onAddToCourse?: (text: string) => void;
+}
+
+/** « Ajouter au cours » sous une réponse terminée (discussion d'un cours créé par Claudio). */
+function AddToCourseButton({ ex, state, actions }: { ex: Exchange; state: SourceState; actions: Actions }) {
+  if (!actions.onAddToCourse || ex.live || !state.text || state.status === "error") return null;
+  return (
+    <button
+      onClick={() => actions.onAddToCourse?.(state.text)}
+      className="mt-3 inline-flex animate-rise-in items-center gap-1.5 rounded-full border border-fusion/35 px-3 py-1.5 text-xs font-medium text-ink-200 transition hover:bg-fusion/10 hover:text-ink-100 max-md:min-h-9"
+      title="Ranger cette réponse dans le cours (tu verras les changements avant de valider)"
+    >
+      <BookPlus size={13} className="text-fusion" /> Ajouter au cours
+    </button>
+  );
 }
 
 const META: Record<Source, { label: string; color: string }> = {
@@ -203,6 +219,7 @@ function FusionMessage({ ex, actions }: { ex: Exchange; actions: Actions }) {
       <div key={tab} className="animate-rise-in">
         <SourceBody source={tab} state={state} />
       </div>
+      <AddToCourseButton ex={ex} state={state} actions={actions} />
     </div>
   );
 }
@@ -231,11 +248,16 @@ function SourcePanel({ ex, source, actions, showActions }: { ex: Exchange; sourc
         </span>
         <span className="truncate text-[11px] text-ink-500">{modelOf(ex, source)}</span>
         <div className="ml-auto">
-          {showActions ? <ActionBar ex={ex} current={state} actions={actions} /> : state.text && !ex.live && <CopyButton text={state.text} />}
+          {showActions ? (
+            <ActionBar ex={ex} current={state} actions={actions} />
+          ) : (
+            state.text && !ex.live && <CopyButton text={state.text} />
+          )}
         </div>
       </header>
       <div className="min-w-0 px-5 py-3">
         <SourceBody source={source} state={state} />
+        <AddToCourseButton ex={ex} state={state} actions={actions} />
       </div>
     </section>
   );

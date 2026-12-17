@@ -550,6 +550,12 @@ async fn dispatch(app: &AppHandle, cmd: &str, a: Value) -> Result<Value, String>
         "recording_update" => out(t::recording_update(app.clone(), arg(&a, "id")?, arg(&a, "transcript")?)),
         "recording_delete" => out(t::recording_delete(app.clone(), arg(&a, "id")?)),
         "photos_to_course" => out(s::photos_to_course(app.clone(), st(), arg(&a, "images")?, arg(&a, "chapters")?).await),
+        // Cours vivants (« Ajouter au cours ») : aucun chemin de fichier n'est renvoyé.
+        "course_status" => out(c::course_status(st(), arg(&a, "pdfId")?)),
+        "course_version" => out(c::course_version(st(), arg(&a, "pdfId")?, arg(&a, "n")?)),
+        "course_init" => out(c::course_init(st(), arg(&a, "pdfId")?, arg(&a, "markdown")?, arg(&a, "label")?)),
+        "course_apply" => out(c::course_apply(st(), arg(&a, "pdfId")?, arg(&a, "baseN")?, arg(&a, "markdown")?, arg(&a, "label")?, arg(&a, "pdf")?)),
+        "course_propose" => out(s::course_propose(app.clone(), st(), arg(&a, "pdfId")?, arg(&a, "text")?, arg(&a, "images")?, arg(&a, "source")?).await),
         "generate_note" => out(
             s::generate_note(app.clone(), st(), arg(&a, "noteId")?, arg(&a, "source")?, arg(&a, "format")?, arg(&a, "title")?).await,
         ),

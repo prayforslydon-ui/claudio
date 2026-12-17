@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::context_store;
+use crate::course;
 use crate::db::{self, ChatFlags, ChatLink, ChatStats, ChatSummary, ExchangeRecord, InputInfo, NewExchange};
 use crate::library::{self, Folder, Note, NoteInput, PdfDoc, PdfHit};
 use crate::providers::cli::{self, CliInfo, Tool};
@@ -532,6 +533,61 @@ pub fn update_pdf(state: State<'_, AppState>, pdf_id: String, title: Option<Stri
 #[tauri::command]
 pub fn delete_pdf(state: State<'_, AppState>, pdf_id: String) -> AppResult<()> {
     library::delete_pdf(&*state.db()?, &pdf_id)
+}
+
+// ---------------------------------------------------------------------------
+// Cours vivants (« Ajouter au cours ») : versions du texte d'un cours créé par Claudio
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct CourseStatus {
+    /// « course » : versions disponibles ; « legacy » : ancien cours Claudio sans versions ; « none » : PDF importé.
+    kind: &'static str,
+    n: i64,
+    versions: Vec<course::VersionInfo>,
+}
+
+#[tauri::command]
+pub fn course_status(state: State<'_, AppState>, pdf_id: String) -> AppResult<CourseStatus> {
+    let conn = state.db()?;
+    let versions = course::versions(&conn, &pdf_id)?;
+    if let Some(n) = versions.first().map(|v| v.n) {
+        return Ok(CourseStatus { kind: "course", n, versions });
+    }
+    let bytes = std::fs::read(library::pdf_path(&conn, &pdf_id)?).unwrap_or_default();
+    Ok(CourseStatus { kind: if course::is_claudio_pdf(&bytes) { "legacy" } else { "none" }, n: 0, versions })
+}
+
+#[tauri::command]
+pub fn course_version(state: State<'_, AppState>, pdf_id: String, n: i64) -> AppResult<String> {
+    course::version(&*state.db()?, &pdf_id, n)?.ok_or_else(|| AppError::other("Version introuvable."))
+}
+
+/// Version 1 d'un cours qui vient d'être créé (photos, enregistrement). Sans effet s'il a déjà des versions.
+#[tauri::command]
+pub fn course_init(state: State<'_, AppState>, pdf_id: String, markdown: String, label: String) -> AppResult<i64> {
+    let conn = state.db()?;
+    match course::latest(&conn, &pdf_id)? {
+        Some((n, _)) => Ok(n),
+        None => course::save_version(&conn, &pdf_id, 0, &markdown, &label),
+    }
+}
+
+/// Remplace le PDF du cours (construit par l'interface, en base64) et enregistre la nouvelle version.
+#[tauri::command]
+pub fn course_apply(state: State<'_, AppState>, pdf_id: String, base_n: i64, markdown: String, label: String, pdf: String) -> AppResult<i64> {
+    let bytes = crate::transcribe::b64_decode(&pdf).map_err(AppError::other)?;
+    if !bytes.starts_with(b"%PDF") {
+        return Err(AppError::other("Le nouveau PDF du cours est invalide."));
+    }
+    let conn = state.db()?;
+    course::check_base(&conn, &pdf_id, base_n)?;
+    let path = library::pdf_path(&conn, &pdf_id)?;
+    let tmp = path.with_extension("pdf.tmp");
+    std::fs::write(&tmp, &bytes).map_err(|e| AppError::other(format!("écriture du PDF : {e}")))?;
+    std::fs::rename(&tmp, &path).map_err(|e| AppError::other(format!("remplacement du PDF : {e}")))?;
+    conn.execute("UPDATE pdfs SET size = ?2, indexed = 0 WHERE id = ?1", rusqlite::params![pdf_id, bytes.len() as i64])?;
+    course::save_version(&conn, &pdf_id, base_n, &markdown, &label)
 }
 
 #[tauri::command]

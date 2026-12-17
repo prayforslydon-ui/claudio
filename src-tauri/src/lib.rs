@@ -1,6 +1,7 @@
 mod commands;
 mod compressor;
 mod context_store;
+mod course;
 mod db;
 mod docx;
 mod error;
@@ -162,6 +163,11 @@ pub fn run() {
             study::generate_quiz,
             study::generate_note,
             study::photos_to_course,
+            study::course_propose,
+            commands::course_status,
+            commands::course_version,
+            commands::course_init,
+            commands::course_apply,
             study::lecture_to_course,
             transcribe::transcribe_model_status,
             transcribe::transcribe_model_download,

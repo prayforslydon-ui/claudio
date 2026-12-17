@@ -1,5 +1,7 @@
 import { invoke } from "./bridge";
 import type {
+  CourseProposal,
+  CourseStatus,
   Card,
   CardFilter,
   ChatLink,
@@ -171,6 +173,15 @@ export const api = {
   /** Photos de cours manuscrit (dans l'ordre de prise) → chapitre détecté + cours réécrit en Markdown. */
   photosToCourse: (images: ImageData[], chapters: string[]) =>
     invoke<{ chapter: string; title?: string; markdown: string }>("photos_to_course", { images, chapters }),
+  // Cours vivants (« Ajouter au cours »)
+  courseStatus: (pdfId: string) => invoke<CourseStatus>("course_status", { pdfId }),
+  courseVersion: (pdfId: string, n: number) => invoke<string>("course_version", { pdfId, n }),
+  courseInit: (pdfId: string, markdown: string, label: string) => invoke<number>("course_init", { pdfId, markdown, label }),
+  /** source : « eleve » (ses photos, textes, documents) ou « ia » (réponse de la discussion, encadrée « AJOUT IA »). */
+  coursePropose: (pdfId: string, text: string, images: ImageData[], source: "eleve" | "ia") =>
+    invoke<CourseProposal>("course_propose", { pdfId, text, images, source }),
+  courseApply: (pdfId: string, baseN: number, markdown: string, label: string, pdf: string) =>
+    invoke<number>("course_apply", { pdfId, baseN, markdown, label, pdf }),
   // Enregistreur de cours (dictée Whisper locale sur le PC)
   transcribeModelStatus: () => invoke<{ small: boolean; base: boolean; active: "small" | "base" }>("transcribe_model_status"),
   transcribeModelDownload: (name: "small" | "base") => invoke<void>("transcribe_model_download", { name }),
