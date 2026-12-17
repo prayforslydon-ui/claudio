@@ -234,7 +234,7 @@ export function RecorderPanel({
   const busy = step.s === "review" && !!step.creating;
 
   return (
-    <div className="glass mb-6 rounded-2xl p-4" role="region" aria-label="Enregistreur de cours">
+    <div className="glass mb-6 animate-rise-in rounded-2xl p-4" role="region" aria-label="Enregistreur de cours">
       <div className="mb-3 flex items-center gap-2">
         <Mic size={16} className="text-claude" aria-hidden />
         <h2 className="text-sm font-medium text-ink-100">Enregistrer le cours</h2>
@@ -252,7 +252,7 @@ export function RecorderPanel({
       )}
 
       {step.s === "model" && (
-        <div className="space-y-3">
+        <div className="animate-rise-in space-y-3">
           <p className="text-sm text-ink-300">
             La dictée tourne sur ton PC, sans internet ni IA en ligne. Il faut d'abord télécharger le moteur une fois (≈ 470 Mo).
           </p>
@@ -279,7 +279,7 @@ export function RecorderPanel({
       )}
 
       {step.s === "ready" && (
-        <div className="space-y-3">
+        <div className="animate-rise-in space-y-3">
           <p className="text-sm text-ink-300">Le texte s'affiche au fil du cours (toutes les 20 s environ). À la fin, l'IA corrige et rédige le cours complet.</p>
           <p className="text-xs text-ink-500">Garde l'écran allumé et Claudio ouvert sur le PC. L'audio n'est jamais conservé.</p>
           {noWakeLock && <p className="text-xs text-amber-300">Cet appareil ne peut pas forcer l'écran à rester allumé : règle la mise en veille sur « jamais » pendant le cours.</p>}
@@ -291,9 +291,13 @@ export function RecorderPanel({
       )}
 
       {(step.s === "recording" || step.s === "finishing") && (
-        <div className="space-y-3">
+        <div className="animate-rise-in space-y-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className={`h-2.5 w-2.5 rounded-full ${paused ? "bg-ink-500" : "animate-pulse-soft bg-red-400 motion-reduce:animate-none"}`} aria-hidden />
+            <span className="relative grid h-2.5 w-2.5 place-items-center" aria-hidden>
+              {/* Onde qui s'élargit autour du point rouge tant que le micro écoute. */}
+              {!paused && <span className="absolute inset-0 animate-ping rounded-full bg-red-400/50 motion-reduce:hidden" />}
+              <span className={`h-2.5 w-2.5 rounded-full ${paused ? "bg-ink-500" : "animate-pulse-soft bg-red-400 motion-reduce:animate-none"}`} />
+            </span>
             <span className="font-mono text-lg tabular-nums text-ink-100" aria-label="Durée enregistrée">
               {clock(elapsed)}
             </span>
@@ -338,7 +342,7 @@ export function RecorderPanel({
       )}
 
       {step.s === "review" && (
-        <div className="space-y-3">
+        <div className="animate-rise-in space-y-3">
           <label className="block text-xs text-ink-400">
             Transcription (tu peux corriger avant de créer le cours)
             <textarea

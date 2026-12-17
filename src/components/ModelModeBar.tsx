@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { SlidingPill } from "./SlidingPill";
 import { ChevronDown, Columns2, Merge, Rows3 } from "lucide-react";
 import type { ViewMode } from "../lib/types";
 import { BottomSheet } from "./BottomSheet";
@@ -49,12 +50,15 @@ export function ModelModeBar({
             <button
               key={id}
               onClick={() => onMode(id)}
-              className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border text-sm transition ${
-                mode === id ? "border-fusion/60 bg-fusion/10 text-ink-100" : "border-ink-700 text-ink-400"
+              className={`relative flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border text-sm transition-colors ${
+                mode === id ? "border-transparent text-ink-100" : "border-ink-700 text-ink-400"
               }`}
             >
-              <Icon size={18} />
-              {label}
+              {mode === id && (
+                <SlidingPill id="mobile-view-mode" className="absolute inset-0 rounded-2xl border border-fusion/60 bg-fusion/10" />
+              )}
+              <Icon size={18} className="relative" />
+              <span className="relative">{label}</span>
             </button>
           ))}
         </div>

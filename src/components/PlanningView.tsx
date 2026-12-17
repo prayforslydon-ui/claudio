@@ -418,7 +418,7 @@ function SessionCard({ s, folder, index, onToggle, onDelete }: { s: PlanSession;
           className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[4px] border-[1.5px] max-md:h-7 max-md:w-7 ${s.done ? "border-[#2b2a27] bg-[#2b2a27] text-[#f5f0e4]" : "border-[#2b2a27]/50 hover:border-[#2b2a27]"}`}
           title={s.done ? "Marquer comme à faire" : "Marquer comme faite"}
         >
-          {s.done && <Check size={12} strokeWidth={3} />}
+          {s.done && <Check size={12} strokeWidth={3} className="animate-pop-in" />}
         </button>
         <div className={`min-w-0 flex-1 text-[14px] font-semibold leading-snug text-[#1f1e1c] ${s.done ? "line-through" : ""}`}>{s.title}</div>
         <button onClick={onDelete} className="shrink-0 rounded p-0.5 text-[#2b2a27]/50 opacity-0 hover:text-red-800 group-hover:opacity-100 max-md:p-2" title="Supprimer">

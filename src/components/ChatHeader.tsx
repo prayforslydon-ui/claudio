@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SlidingPill } from "./SlidingPill";
 import { Columns2, FoldVertical, Layers, Loader2, Menu, Merge, PanelLeftOpen, PiggyBank, Rows3, SquarePen } from "lucide-react";
 import type { ChatStats, ChatSummary, Settings, ViewMode } from "../lib/types";
 import { formatMoney, formatTokens } from "../lib/format";
@@ -76,13 +77,16 @@ export function ChatHeader(p: Props) {
             role="tab"
             aria-selected={p.viewMode === id}
             onClick={() => p.onViewMode(id)}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition ${
-              p.viewMode === id ? "bg-ink-700 text-ink-100 shadow-sm" : "text-ink-400 hover:text-ink-200"
+            className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${
+              p.viewMode === id ? "text-ink-100" : "text-ink-400 hover:text-ink-200"
             }`}
             title={label}
           >
-            <Icon size={13} />
-            <span className="hidden lg:inline">{label}</span>
+            {p.viewMode === id && (
+              <SlidingPill id="view-mode-pill" className="absolute inset-0 rounded-md bg-ink-700 shadow-sm" />
+            )}
+            <Icon size={13} className="relative" />
+            <span className="relative hidden lg:inline">{label}</span>
           </button>
         ))}
       </div>
@@ -137,7 +141,7 @@ function CostMeter({ stats, settings }: { stats: ChatStats | null; settings: Set
         )}
       </button>
       {open && s && (
-        <div className="absolute right-0 top-full z-30 mt-2 w-[300px] animate-fade-in rounded-xl border border-ink-700 bg-ink-850 p-4 text-xs shadow-2xl shadow-black/40">
+        <div className="absolute right-0 top-full z-30 mt-2 w-[300px] origin-top-right animate-menu-in rounded-xl border border-ink-700 bg-ink-850 p-4 text-xs shadow-2xl shadow-black/40">
           <div className="mb-1 text-[11px] font-medium text-ink-500">Session ({s.calls} appels)</div>
           <Row label="Entrée (plein tarif)" value={formatTokens(s.input_tokens)} />
           <Row label="Entrée lue du cache" value={formatTokens(s.cache_read_tokens)} />

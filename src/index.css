@@ -476,3 +476,54 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 @media (max-width: 767px) {
   .touch-target { min-height: 40px; min-width: 40px; display: inline-grid; place-items: center; }
 }
+
+/* ===================================================================== */
+/* Mouvement : entrées douces, retour au toucher, « réduire les animations » */
+/* ===================================================================== */
+@theme {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise-in: rise-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-bubble-in: bubble-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop-in: pop-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-shake: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-tada: tada 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-menu-in: menu-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes bubble-in { from { opacity: 0; transform: translate(14px, 6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+@keyframes shake {
+  15%, 85% { transform: translateX(-2px); }
+  30%, 70% { transform: translateX(4px); }
+  45%, 55% { transform: translateX(-5px); }
+  50%      { transform: translateX(5px); }
+}
+@keyframes tada { 40% { transform: scale(1.025); } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes block-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+/* Listes : chaque élément arrive juste après le précédent (style="--i: n"), plafonné pour les longues listes. */
+.stagger-in {
+  animation: rise-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--i, 0), 14) * 28ms);
+}
+
+/* Pendant l'écriture d'une réponse, chaque nouveau paragraphe apparaît en douceur. */
+.answer.streaming > * { animation: block-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Boutons : léger enfoncement au clic ou au toucher (les classes utilitaires gardent la main). */
+@layer base {
+  button { transition: scale 0.12s cubic-bezier(0.22, 1, 0.36, 1); }
+  button:not(:disabled):active { scale: 0.975; }
+}
+
+/* Réglage système « réduire les animations » : tout devient instantané. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

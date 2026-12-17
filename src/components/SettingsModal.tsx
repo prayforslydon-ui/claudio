@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { CheckCircle2, CreditCard, KeyRound, Loader2, LogIn, Plus, RotateCcw, Terminal, Trash2, X, XCircle } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { isRemote } from "../lib/bridge";
 import { PhonePanel } from "./PhonePanel";
+import { SlidingPill } from "./SlidingPill";
 import { DISCLAIMER } from "./Greeting";
 import { checkForUpdatesNow } from "./UpdateBanner";
 import type { Backend, CliStatus, KeyStatus, Price, Provider, Settings, TestResult } from "../lib/types";
@@ -373,8 +375,21 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
   const allModels = [...models.claude, ...models.gemini];
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="safe-area flex h-full w-full max-w-3xl animate-fade-in flex-col overflow-hidden border-ink-700 bg-ink-850 shadow-2xl sm:h-auto sm:max-h-[88vh] sm:rounded-2xl sm:border">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm sm:p-6"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+        transition={{ type: "spring", stiffness: 340, damping: 30 }}
+        className="safe-area flex h-full w-full max-w-3xl flex-col overflow-hidden border-ink-700 bg-ink-850 shadow-2xl sm:h-[min(88vh,720px)] sm:rounded-2xl sm:border"
+      >
         <div className="flex items-center border-b border-ink-700 px-4 py-2 sm:px-6 sm:py-4">
           <h2 className="text-base font-semibold">Paramètres</h2>
           <button onClick={onClose} aria-label="Fermer" className="touch-target ml-auto rounded-md p-1.5 text-ink-400 hover:bg-ink-700 hover:text-ink-100">
@@ -388,14 +403,15 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`block shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition sm:w-full ${tab === t.id ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-200"}`}
+                className={`relative block shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors sm:w-full ${tab === t.id ? "text-ink-100" : "text-ink-400 hover:bg-ink-800 hover:text-ink-200"}`}
               >
-                {t.label}
+                {tab === t.id && <SlidingPill id="settings-tab" className="absolute inset-0 rounded-lg bg-ink-700" />}
+                <span className="relative">{t.label}</span>
               </button>
             ))}
           </nav>
 
-          <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+          <div key={tab} className="min-h-0 min-w-0 flex-1 animate-rise-in space-y-5 overflow-y-auto p-4 sm:p-6">
             {tab === "phone" && <PhonePanel />}
             {tab === "planning" && (
               <>
@@ -623,7 +639,7 @@ export function SettingsModal({ settings, keys, onClose, onSaved, onKeysChanged 
             {saving ? <Loader2 size={15} className="animate-spin" /> : "Enregistrer"}
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

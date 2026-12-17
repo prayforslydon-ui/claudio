@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { SlidingPill } from "./SlidingPill";
 import { AlertTriangle, Database, Loader2, Merge, RotateCcw, Shrink, Sparkles, Square } from "lucide-react";
 import type { CompressionInfo, Exchange, Source, SourceState, ViewMode } from "../lib/types";
 import { formatChars, prettyModel } from "../lib/format";
@@ -38,7 +39,7 @@ function CompressionPill({ c, onRaw }: { c: CompressionInfo; onRaw?: () => void 
 function UserBubble({ ex, onResendRaw, disabled }: { ex: Exchange; onResendRaw: () => void; disabled: boolean }) {
   const raw = ex.input.has_raw && !disabled ? onResendRaw : undefined;
   return (
-    <div className="flex animate-fade-in flex-col items-end gap-2">
+    <div className="flex origin-bottom-right animate-bubble-in flex-col items-end gap-2">
       {ex.input.attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
           {ex.input.attachments.map((a, i) => (
@@ -114,7 +115,7 @@ function SourceBody({ source, state }: { source: Source; state: SourceState }) {
       )}
       {state.error && (
         <div
-          className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+          className={`mt-3 flex animate-rise-in items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
             interrupted ? "border-ink-700 bg-ink-850 text-ink-400" : "border-red-500/30 bg-red-500/10 text-red-200"
           }`}
         >
@@ -174,17 +175,20 @@ function FusionMessage({ ex, actions }: { ex: Exchange; actions: Actions }) {
   const state = ex[tab];
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-rise-in">
       <div className="mb-3 flex items-center gap-1 border-b border-ink-800 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
         {(["fusion", "claude", "gemini"] as Source[]).map((s) => (
           <button
             key={s}
             onClick={() => setPicked(s)}
-            className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-xs font-medium transition max-md:min-h-11 max-md:text-[13px] ${
-              tab === s ? "text-ink-100" : "border-transparent text-ink-500 hover:text-ink-300"
+            className={`relative -mb-px inline-flex shrink-0 items-center gap-2 border-b-2 border-transparent px-3 py-2 text-xs font-medium transition-colors max-md:min-h-11 max-md:text-[13px] ${
+              tab === s ? "text-ink-100" : "text-ink-500 hover:text-ink-300"
             }`}
-            style={tab === s ? { borderColor: META[s].color } : undefined}
           >
+            {/* Le trait de couleur glisse d'un onglet à l'autre. */}
+            {tab === s && (
+              <SlidingPill id={`source-tab-${ex.id}`} className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full" color={META[s].color} />
+            )}
             <StatusDot state={ex[s]} color={META[s].color} />
             {s === "fusion" && <Sparkles size={12} style={{ color: META.fusion.color }} />}
             {META[s].label}
@@ -196,14 +200,16 @@ function FusionMessage({ ex, actions }: { ex: Exchange; actions: Actions }) {
         </div>
       </div>
       {ex.statusMessage && <StatusLine message={ex.statusMessage} />}
-      <SourceBody source={tab} state={state} />
+      <div key={tab} className="animate-rise-in">
+        <SourceBody source={tab} state={state} />
+      </div>
     </div>
   );
 }
 
 function StatusLine({ message }: { message: string }) {
   return (
-    <div className="mb-3 flex items-center gap-2 text-xs text-ink-400">
+    <div className="mb-3 flex animate-rise-in items-center gap-2 text-xs text-ink-400">
       <Loader2 size={12} className="animate-spin" /> {message}
     </div>
   );
@@ -249,7 +255,7 @@ function SplitView({ ex, actions }: { ex: Exchange; actions: Actions }) {
         className="grid grid-cols-1 gap-3 xl:grid-cols-2 max-md:-mx-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:scroll-px-4 max-md:px-4 max-md:[scrollbar-width:none]"
       >
         {(["claude", "gemini"] as const).map((src) => (
-          <div key={src} className="min-w-0 max-md:w-[88%] max-md:shrink-0 max-md:snap-start">
+          <div key={src} className="stagger-in min-w-0 max-md:w-[88%] max-md:shrink-0 max-md:snap-start" style={{ ["--i" as string]: src === "gemini" ? 2 : 0 }}>
             <SourcePanel ex={ex} source={src} actions={actions} />
           </div>
         ))}
@@ -281,11 +287,13 @@ function SplitView({ ex, actions }: { ex: Exchange; actions: Actions }) {
 
 function StackView({ ex, actions }: { ex: Exchange; actions: Actions }) {
   return (
-    <div className="flex animate-fade-in flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {ex.statusMessage && <StatusLine message={ex.statusMessage} />}
-      <SourcePanel ex={ex} source="claude" actions={actions} />
-      <SourcePanel ex={ex} source="gemini" actions={actions} />
-      <SourcePanel ex={ex} source="fusion" actions={actions} showActions />
+      {(["claude", "gemini", "fusion"] as const).map((src, i) => (
+        <div key={src} className="stagger-in" style={{ ["--i" as string]: i * 2 }}>
+          <SourcePanel ex={ex} source={src} actions={actions} showActions={src === "fusion"} />
+        </div>
+      ))}
     </div>
   );
 }

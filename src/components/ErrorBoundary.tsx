@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<Props, State> {
     const details = `${error.name}: ${error.message}\n${(error.stack ?? "").split("\n").slice(1, 6).join("\n")}\n${stack.split("\n").slice(0, 8).join("\n")}`;
     return (
       <div className={`flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto ${this.props.compact ? "p-4" : "p-8"}`}>
-        <div className="glass w-full max-w-lg rounded-2xl p-5">
+        <div className="glass w-full max-w-lg animate-rise-in rounded-2xl p-5">
           <div className="flex items-center gap-2.5 text-sm font-medium text-ink-100">
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-red-500/15 text-red-300">
               <AlertTriangle size={16} />

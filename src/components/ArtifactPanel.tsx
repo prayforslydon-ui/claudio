@@ -5,6 +5,7 @@ import { AppWindow, Code2, Download, Maximize2, Minimize2, RotateCw, Shapes, X }
 import { api, errorMessage } from "../lib/api";
 import { downloadBlob, isRemote } from "../lib/bridge";
 import { CopyButton, type PreviewArtifact } from "./Markdown";
+import { SlidingPill } from "./SlidingPill";
 
 /** Document complet à afficher dans le cadre isolé. */
 function toDocument(a: PreviewArtifact): string {
@@ -99,7 +100,7 @@ export function ArtifactPanel({ artifact, onClose, onToast }: Props) {
               onClick={() => setTab(t)}
               className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs ${tab === t ? "text-ink-100" : "text-ink-500 hover:text-ink-200"}`}
             >
-              {tab === t && <motion.span layoutId="artifact-tab" className="absolute inset-0 rounded-md bg-ink-700" />}
+              {tab === t && <SlidingPill id="artifact-tab" className="absolute inset-0 rounded-md bg-ink-700" />}
               <TIcon size={12} className="relative" />
               <span className="relative">{label}</span>
             </button>

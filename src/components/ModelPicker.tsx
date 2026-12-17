@@ -83,7 +83,7 @@ export function ModelPicker({ provider, value, models, hasKey, loading, onChange
       )}
 
       {(open || inline) && (
-        <div className={inline ? "rounded-2xl bg-ink-850 p-1.5" : "absolute right-0 top-full z-40 mt-2 w-[290px] animate-fade-in rounded-xl border border-ink-700 bg-ink-850 p-1.5 shadow-2xl shadow-black/40"}>
+        <div className={inline ? "rounded-2xl bg-ink-850 p-1.5" : "absolute right-0 top-full z-40 mt-2 w-[290px] origin-top-right animate-menu-in rounded-xl border border-ink-700 bg-ink-850 p-1.5 shadow-2xl shadow-black/40"}>
           <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-1">
             <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color }}>
               {provider === "claude" ? "Claude" : "Gemini"}

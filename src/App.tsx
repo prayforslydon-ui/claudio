@@ -890,6 +890,7 @@ export default function App() {
         )}
         {settingsOpen && settings && (
           <SettingsModal
+            key="settings"
             settings={settings}
             keys={keys}
             onClose={() => setSettingsOpen(false)}

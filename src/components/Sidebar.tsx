@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { SlidingPill } from "./SlidingPill";
 import { Check, MessageSquare, PanelLeftClose, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react";
 import type { ChatSummary } from "../lib/types";
 import logo from "../assets/logo.png";
@@ -51,6 +53,8 @@ export function Sidebar(p: Props) {
     }
     return [...map.entries()];
   }, [p.chats, query]);
+  // Rang global de chaque discussion : sert au décalage de l'animation d'entrée en cascade.
+  const rank = useMemo(() => new Map(groups.flatMap(([, items]) => items).map((c, i) => [c.id, i])), [groups]);
 
   const commitRename = (id: string) => {
     if (draft.trim()) p.onRename(id, draft.trim());
@@ -70,9 +74,9 @@ export function Sidebar(p: Props) {
         <button
           onClick={p.onNew}
           title="Nouvelle discussion (Ctrl N)"
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
+          className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink-100 transition hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-claude"
         >
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-claude text-ink-950">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-claude text-ink-950 transition-transform duration-300 ease-out-soft group-hover:rotate-90 group-active:scale-90">
             <Plus size={15} strokeWidth={2.5} />
           </span>
           <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Nouvelle discussion</span>
@@ -89,21 +93,33 @@ export function Sidebar(p: Props) {
       </div>
 
       <nav className="mt-3 flex-1 overflow-y-auto px-2 pb-3">
-        {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-ink-500">Aucune conversation</p>}
+        {groups.length === 0 && <p className="animate-rise-in px-3 py-6 text-center text-xs text-ink-500">Aucune conversation</p>}
         {groups.map(([label, items]) => (
           <div key={label} className="mb-3">
             <div className="px-3 pb-1 pt-2 text-xs font-medium text-ink-500">{label}</div>
+            <AnimatePresence initial={false}>
             {items.map((c) => {
               const active = c.id === p.activeId;
+              const i = rank.get(c.id) ?? 0;
               return (
-                <div
+                <motion.div
                   key={c.id}
-                  className={`group relative flex items-center rounded-lg text-sm transition ${
-                    active ? "bg-ink-800 text-ink-100" : "text-ink-300 hover:bg-ink-850 hover:text-ink-100"
-                  }`}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
                 >
+                <div
+                  className={`group stagger-in relative flex items-center rounded-lg text-sm transition-colors ${
+                    active ? "text-ink-100" : "text-ink-300 hover:bg-ink-850 hover:text-ink-100"
+                  }`}
+                  style={{ ["--i" as string]: i }}
+                >
+                  {/* La surbrillance glisse d'une discussion à l'autre. */}
+                  {active && <SlidingPill id="chat-active" className="absolute inset-0 rounded-lg bg-ink-800" />}
                   {editing === c.id ? (
-                    <div className="flex w-full items-center gap-1 px-2 py-1">
+                    <div className="relative flex w-full animate-rise-in items-center gap-1 px-2 py-1">
                       <input
                         autoFocus
                         value={draft}
@@ -119,7 +135,7 @@ export function Sidebar(p: Props) {
                       </button>
                     </div>
                   ) : confirmDelete === c.id ? (
-                    <div className="flex w-full items-center gap-2 px-3 py-2">
+                    <div className="relative flex w-full animate-rise-in items-center gap-2 px-3 py-2">
                       <span className="flex-1 truncate text-xs text-red-300">Supprimer définitivement ?</span>
                       <button
                         onClick={() => {
@@ -137,11 +153,11 @@ export function Sidebar(p: Props) {
                     </div>
                   ) : (
                     <>
-                      <button onClick={() => p.onSelect(c.id)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left [@media(hover:none)]:py-3 [@media(hover:none)]:pr-16">
+                      <button onClick={() => p.onSelect(c.id)} className="relative flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left [@media(hover:none)]:py-3 [@media(hover:none)]:pr-16">
                         <MessageSquare size={14} className="shrink-0 opacity-50" />
                         <span className="truncate">{c.title}</span>
                       </button>
-                      <div className="absolute right-1 hidden items-center gap-0.5 rounded-md bg-inherit pl-2 group-hover:flex [@media(hover:none)]:flex">
+                      <div className={`absolute right-1 hidden items-center gap-0.5 rounded-md pl-2 group-hover:flex [@media(hover:none)]:flex ${active ? "bg-ink-800" : "bg-inherit"}`}>
                         <button
                           onClick={() => {
                             setEditing(c.id);
@@ -163,8 +179,10 @@ export function Sidebar(p: Props) {
                     </>
                   )}
                 </div>
+                </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
         ))}
       </nav>

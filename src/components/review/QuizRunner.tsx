@@ -242,6 +242,8 @@ export function QuizRunner({ title, intro, kind, items, chrono, exam = false, on
                         })
                       }
                       className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition ${
+                        status === "ko" ? "animate-shake" : status === "ok" && isSel ? "animate-tada" : ""
+                      } ${
                         status === "ok"
                           ? "border-saver/50 bg-saver/10"
                           : status === "ko"
